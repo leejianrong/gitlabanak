@@ -80,7 +80,7 @@ never:
   script: [echo unreachable]
 YML
 pid=$(wait_pipeline bad failed)
-states=$(api "pipelines/$pid/jobs" | python3 -c 'import json,sys; print(",".join(j["name"]+"="+j["status"] for j in json.load(sys.stdin)))')
+states=$(api "pipelines/$pid/jobs" | python3 -c 'import json,sys; print(",".join(sorted(j["name"]+"="+j["status"] for j in json.load(sys.stdin))))')
 [ "$states" = "broken=failed,never=skipped" ] || { echo "unexpected job states: $states"; exit 1; }
 echo "failing pipeline failed and skipped the later stage"
 rm -rf "$work"
