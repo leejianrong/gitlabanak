@@ -42,10 +42,20 @@ func run() error {
 		return &configError{"GITLAB_DEFAULT_PROJECT_ID must be an integer"}
 	}
 	branch := env("GITLAB_DEFAULT_BRANCH", "main")
+	maxArtifact, err := strconv.ParseInt(env("GITLAB_MAX_ARTIFACT_BYTES", "0"), 10, 64)
+	if err != nil {
+		return &configError{"GITLAB_MAX_ARTIFACT_BYTES must be an integer"}
+	}
+	maxTrace, err := strconv.ParseInt(env("GITLAB_MAX_TRACE_BYTES", "0"), 10, 64)
+	if err != nil {
+		return &configError{"GITLAB_MAX_TRACE_BYTES must be an integer"}
+	}
 	cfg := api.Config{
-		Token:    token,
-		Default:  api.ProjectSpec{ID: id, Path: env("GITLAB_DEFAULT_PROJECT_PATH", "group/project"), DefaultBranch: branch},
-		NewStore: func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
+		Token:            token,
+		MaxArtifactBytes: maxArtifact,
+		MaxTraceBytes:    maxTrace,
+		Default:          api.ProjectSpec{ID: id, Path: env("GITLAB_DEFAULT_PROJECT_PATH", "group/project"), DefaultBranch: branch},
+		NewStore:         func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
 	}
 	if dir := os.Getenv("GITLAB_DATA_DIR"); dir != "" {
 		if err := persist(&cfg, filepath.Join(dir, "projects")); err != nil {

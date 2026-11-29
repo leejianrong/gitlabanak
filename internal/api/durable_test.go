@@ -132,3 +132,75 @@ func TestResetRemovesStoredPipelines(t *testing.T) {
 		t.Fatalf("pipelines after reset and restart: %v", got)
 	}
 }
+
+func cappedServer(t *testing.T, artifact, trace int64) (*httptest.Server, *gitstore.Store) {
+	t.Helper()
+	var st *gitstore.Store
+	h, err := New(Config{
+		Token:            token,
+		Default:          ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		MaxArtifactBytes: artifact,
+		MaxTraceBytes:    trace,
+		NewStore: func(_ int, branch string) (*gitstore.Store, error) {
+			var err error
+			st, err = gitstore.New(branch)
+			return st, err
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv, st
+}
+
+func TestATraceOverItsLimitIsCutOffWithGitLabsLineAndTheRunnerKeepsGoing(t *testing.T) {
+	srv, st := cappedServer(t, 0, 10)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "a:\n  script: [x]\n")
+	job := poll(t, srv.URL, "glrt-a")
+	url := fmt.Sprintf("%s/api/v4/jobs/%v/trace", srv.URL, job["id"])
+	patch := func(rng, text string) reply {
+		resp, _ := runnerCall(t, "PATCH", url, map[string]string{"JOB-TOKEN": job["token"].(string), "Content-Range": rng}, []byte(text))
+		return resp
+	}
+	if resp := patch("0-6", "123456"); resp.StatusCode != 202 || resp.Header.Get("Range") != "0-6" {
+		t.Fatalf("under the limit: %d %v", resp.StatusCode, resp.Header)
+	}
+	if resp := patch("6-14", "78901234"); resp.StatusCode != 202 || resp.Header.Get("Range") != "0-14" {
+		t.Fatalf("crossing the limit: %d %v", resp.StatusCode, resp.Header)
+	}
+	if resp := patch("14-20", "567890"); resp.StatusCode != 202 || resp.Header.Get("Range") != "0-20" {
+		t.Fatalf("after the limit the runner's offsets must keep being acknowledged: %d %v", resp.StatusCode, resp.Header)
+	}
+	_, _, body := fetch(t, fmt.Sprintf("%s/api/v4/projects/100/jobs/%v/trace", srv.URL, job["id"]))
+	want := "1234567890\nJob's log exceeded limit of 10 bytes.\nJob execution will continue but no more output will be collected.\n"
+	if string(body) != want {
+		t.Fatalf("trace %q, want %q", body, want)
+	}
+}
+
+func TestAnArtifactOverItsLimitGets413AndIsNotKept(t *testing.T) {
+	srv, st := cappedServer(t, 8, 0)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "a:\n  script: [x]\n  artifacts: {paths: [o]}\n")
+	job := poll(t, srv.URL, "glrt-a")
+	post := func(data string) int {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", "artifacts.zip")
+		_, _ = fw.Write([]byte(data))
+		_ = mw.Close()
+		hdr := map[string]string{"JOB-TOKEN": job["token"].(string), "Content-Type": mw.FormDataContentType()}
+		resp, _ := runnerCall(t, "POST", fmt.Sprintf("%s/api/v4/jobs/%v/artifacts", srv.URL, job["id"]), hdr, buf.Bytes())
+		return resp.StatusCode
+	}
+	if code := post("123456789"); code != 413 {
+		t.Fatalf("over the limit: %d", code)
+	}
+	if code, _, _ := fetch(t, fmt.Sprintf("%s/api/v4/projects/100/jobs/%v/artifacts", srv.URL, job["id"])); code != 404 {
+		t.Fatalf("a refused artifact must not be stored: %d", code)
+	}
+	if code := post("12345678"); code != 201 {
+		t.Fatalf("at the limit: %d", code)
+	}
+}

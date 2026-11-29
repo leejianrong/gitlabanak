@@ -15,6 +15,8 @@ const (
 	redacted    = "[REDACTED]"
 )
 
+const defaultLimit = 100 << 20
+
 // maxBody is a variable so a test can lower it.
 var maxBody int64 = 10 << 20
 
@@ -66,7 +68,11 @@ func (s *Server) record(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		limit := maxBody
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v4/jobs/") && strings.HasSuffix(r.URL.Path, "/artifacts") {
+			limit = s.cfg.MaxArtifactBytes + 1<<20 // room for the multipart framing
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		if err != nil {
 			errs.TooLarge.Write(w)
 			return

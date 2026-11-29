@@ -13,3 +13,4 @@ Differences that are intended. Any other difference found against a real server 
 
 - **No token on a project route.** A real GitLab answers an anonymous request for a private project with `404 Project Not Found`; GitLabAnak answers `401 Unauthorized`. A wrong token gives 401 on both. Kept because git clients need the 401 challenge.
 - **Verified against 19.7.0-pre, not 19.2.9-ee.** The only real server available was a 19.7.0-pre instance. The ten error rows and the job order matched it after the fixes in this change; re-run the suite on 19.2.9-ee if it becomes available.
+- **Trace limit line is from memory of the docs, unverified.** A trace over `GITLAB_MAX_TRACE_BYTES` ends with "Job's log exceeded limit of N bytes." and a second line; a real server's exact text and whether it appears in the stored trace have not been checked.

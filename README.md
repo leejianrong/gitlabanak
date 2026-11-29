@@ -48,6 +48,7 @@ GITLAB_PRIVATE_TOKEN=secret bin/gitlabanak        # listens on :8080
 | `GITLAB_DEFAULT_PROJECT_PATH` | `group/project` | Clone path of the default project |
 | `GITLAB_DEFAULT_BRANCH` | `main` | |
 | `GITLAB_DATA_DIR` | unset | If set, projects are kept as bare git repositories under `<dir>/projects/`, and pipelines, jobs, traces and artifacts under `<dir>/state/`, and all are reopened at start. A job that was running at shutdown comes back failed. Unset means memory only, nothing written to disk |
+| `GITLAB_MAX_ARTIFACT_BYTES`, `GITLAB_MAX_TRACE_BYTES` | 104857600 | Per-job limits. An artifact over the limit gets 413. A trace over it is cut off with GitLab's "Job's log exceeded limit" line and the job carries on |
 | `LISTEN_ADDR` | `:8080` | |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 

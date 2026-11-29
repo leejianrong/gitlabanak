@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -35,15 +36,16 @@ type ProjectSpec struct {
 // Config describes a server. NewStore must return the store for a project, creating it
 // if needed. WipeAll, when set, deletes every stored project (used by reset).
 type Config struct {
-	Token    string
-	Default  ProjectSpec      // exists at start and again after reset
-	Extra    []*Project       // already-open projects found on disk at start; reset removes them
-	Now      func() time.Time // for job times; defaults to time.Now
-	NewToken func() string    // for job tokens; defaults to random hex
-	NewStore func(id int, branch string) (*gitstore.Store, error)
-	WipeAll  func() error
-	SavePath func(id int, path string) error // keeps a project's clone path across restarts
-	StateDir string                          // when set, pipelines, traces and artifacts are kept here
+	Token                           string
+	Default                         ProjectSpec      // exists at start and again after reset
+	Extra                           []*Project       // already-open projects found on disk at start; reset removes them
+	Now                             func() time.Time // for job times; defaults to time.Now
+	NewToken                        func() string    // for job tokens; defaults to random hex
+	NewStore                        func(id int, branch string) (*gitstore.Store, error)
+	WipeAll                         func() error
+	SavePath                        func(id int, path string) error // keeps a project's clone path across restarts
+	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
+	MaxArtifactBytes, MaxTraceBytes int64                           // per job; 0 means GitLab's default of 100 MiB
 }
 
 type Server struct {
@@ -78,6 +80,8 @@ func New(cfg Config) (http.Handler, error) {
 		s.projects[p.ID] = p
 		s.attach(p)
 	}
+	s.cfg.MaxArtifactBytes = cmp.Or(cfg.MaxArtifactBytes, defaultLimit)
+	s.cfg.MaxTraceBytes = cmp.Or(cfg.MaxTraceBytes, defaultLimit)
 	if err := s.restore(); err != nil {
 		return nil, err
 	}
