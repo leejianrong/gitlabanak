@@ -26,7 +26,10 @@ def check(case_id, response, **fill):
     """Assert a raw response equals the recorded expectation for case_id."""
     want = EXPECTED[case_id]
     USED.add(case_id)
-    body = json.loads(json.dumps(want["body"]).replace("{ref}", fill.get("ref", "{ref}")))
+    text = json.dumps(want["body"])
+    for k, v in fill.items():
+        text = text.replace("{" + k + "}", v)
+    body = json.loads(text)
     try:
         got = response.json()
     except ValueError:

@@ -44,7 +44,7 @@ func TestCreateBranchErrorsOverHTTP(t *testing.T) {
 		name, body, key, text string
 	}{
 		{"duplicate", `{"branch":"main","ref":"main"}`, "message", "Branch already exists"},
-		{"missing ref", `{"branch":"x","ref":"nope"}`, "message", "Invalid reference name: nope"},
+		{"missing ref", `{"branch":"x","ref":"nope"}`, "message", "Failed to create branch 'x': invalid reference name 'nope'"},
 		{"no branch field", `{"ref":"main"}`, "error", "branch is missing"},
 		{"no ref field", `{"branch":"x"}`, "error", "ref is missing"},
 		{"bad name", `{"branch":"a..b","ref":"main"}`, "message", "Branch name is invalid"},

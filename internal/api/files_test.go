@@ -83,7 +83,7 @@ func TestGetFileErrors(t *testing.T) {
 		name, url, key, text string
 		code                 int
 	}{
-		{"missing ref", base + "f.txt", "error", "ref is missing", 400},
+		{"missing ref", base + "f.txt", "error", "ref is missing, ref is empty", 400},
 		{"missing file", base + "f.txt?ref=main", "message", "404 File Not Found", 404},
 		{"unknown ref", base + "f.txt?ref=nope", "message", "404 File Not Found", 404},
 		{"unknown project", srv.URL + "/api/v4/projects/9/repository/files/f.txt?ref=main", "message", "404 Project Not Found", 404},

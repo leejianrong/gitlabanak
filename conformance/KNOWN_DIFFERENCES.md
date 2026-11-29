@@ -10,3 +10,6 @@ Differences that are intended. Any other difference found against a real server 
 - **Commit statistics are not computed.** `GET ./commits/:sha` has no `stats` field, `status` or `last_pipeline`. Listing commits for an unknown `ref_name` returns an empty list (a guess, unverified). A file literally named `raw` inside a directory cannot be read through the files endpoint, because `/raw` is taken as the raw-content suffix.
 - **Pushes are not size-limited by git config but by the request body limit** (10 MB).
 - **Branch deletion is not implemented**, so the suite's cleanup of branches only works on a real server. GitLabAnak is reset between runs instead.
+
+- **No token on a project route.** A real GitLab answers an anonymous request for a private project with `404 Project Not Found`; GitLabAnak answers `401 Unauthorized`. A wrong token gives 401 on both. Kept because git clients need the 401 challenge.
+- **Verified against 19.7.0-pre, not 19.2.9-ee.** The only real server available was a 19.7.0-pre instance. The ten error rows and the job order matched it after the fixes in this change; re-run the suite on 19.2.9-ee if it becomes available.

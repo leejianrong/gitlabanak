@@ -70,7 +70,7 @@ func (s *Server) createBranch(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, gitstore.ErrInvalidBranch):
 		errs.InvalidBranch.Write(w)
 	case errors.Is(err, gitstore.ErrRefNotFound):
-		errs.InvalidRef(in.Ref).Write(w)
+		errs.InvalidRef(in.Branch, in.Ref).Write(w)
 	case err != nil:
 		errs.Internal(err.Error()).Write(w)
 	default:

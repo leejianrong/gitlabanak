@@ -50,10 +50,10 @@ func TestRESTCommitOfACIFileCreatesAPipelineWithJobsInStageOrder(t *testing.T) {
 		t.Fatalf("pipelines: %v", ps)
 	}
 	names, jobs := jobNames(t, srv.URL, ps[0]["id"])
-	if want := []string{"build/compile", "test/unit", "deploy/deploy-prod"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"deploy/deploy-prod", "test/unit", "build/compile"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("jobs %v, want %v", names, want)
 	}
-	if !reflect.DeepEqual(jobs[1]["needs"], []any{"compile"}) || jobs[0]["status"] != "pending" || jobs[1]["status"] != "created" {
+	if !reflect.DeepEqual(jobs[1]["needs"], []any{"compile"}) || jobs[2]["status"] != "pending" || jobs[1]["status"] != "created" {
 		t.Errorf("needs/status: %v", jobs)
 	}
 	_, one := get(t, fmt.Sprintf("%s/api/v4/projects/100/pipelines/%v", srv.URL, ps[0]["id"]), auth)
@@ -95,7 +95,7 @@ deploy:
 	if len(main) != 1 || len(feat) != 1 {
 		t.Fatalf("main %d, feat %d", len(main), len(feat))
 	}
-	if names, _ := jobNames(t, srv.URL, main[0]["id"]); !reflect.DeepEqual(names, []string{"test/build", "test/deploy"}) {
+	if names, _ := jobNames(t, srv.URL, main[0]["id"]); !reflect.DeepEqual(names, []string{"test/deploy", "test/build"}) {
 		t.Errorf("main jobs %v", names)
 	}
 	if names, _ := jobNames(t, srv.URL, feat[0]["id"]); !reflect.DeepEqual(names, []string{"test/build"}) {
