@@ -43,6 +43,7 @@ type Config struct {
 	NewStore func(id int, branch string) (*gitstore.Store, error)
 	WipeAll  func() error
 	SavePath func(id int, path string) error // keeps a project's clone path across restarts
+	StateDir string                          // when set, pipelines, traces and artifacts are kept here
 }
 
 type Server struct {
@@ -76,6 +77,9 @@ func New(cfg Config) (http.Handler, error) {
 	for _, p := range cfg.Extra {
 		s.projects[p.ID] = p
 		s.attach(p)
+	}
+	if err := s.restore(); err != nil {
+		return nil, err
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {

@@ -42,14 +42,14 @@ type PipelineJob struct {
 	Config                map[string]any // after extends and default
 	Token                 string
 	Runner                int
-	Trace                 []byte
+	Trace                 []byte `yaml:"-"`
 	Artifact              *Artifact
 	StartedAt, FinishedAt time.Time
 }
 
 type Artifact struct {
 	Filename string
-	Data     []byte
+	Data     []byte `yaml:"-"`
 }
 
 // jobRef finds a job from its id.
@@ -155,6 +155,7 @@ func (s *Server) addPipeline(p *Project, pl *Pipeline) {
 	for _, j := range pl.Jobs {
 		s.jobIndex[j.ID] = &jobRef{p, pl, j}
 	}
+	s.savePipelines(p)
 }
 
 func (ps *pipelines) snapshot() []*Pipeline {

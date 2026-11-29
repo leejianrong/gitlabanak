@@ -51,6 +51,7 @@ func run() error {
 		if err := persist(&cfg, filepath.Join(dir, "projects")); err != nil {
 			return err
 		}
+		cfg.StateDir = filepath.Join(dir, "state")
 	}
 	handler, err := api.New(cfg)
 	if err != nil {
