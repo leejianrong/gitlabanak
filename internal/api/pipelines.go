@@ -43,6 +43,7 @@ type PipelineJob struct {
 	Token                 string
 	Runner                int
 	Trace                 []byte `yaml:"-"`
+	TraceFull             bool   // the trace hit its size limit; later chunks are acknowledged and dropped
 	Artifact              *Artifact
 	StartedAt, FinishedAt time.Time
 }

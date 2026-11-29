@@ -258,9 +258,25 @@ func (s *Server) patchTrace(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 		return
 	}
+	if j.TraceFull { // keep the runner's offsets moving or it retries forever
+		w.Header().Set("Range", "0-"+strconv.Itoa(start+len(chunk)))
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if skip := len(j.Trace) - start; skip < len(chunk) {
-		j.Trace = append(j.Trace, chunk[skip:]...)
-		s.writeState(s.jobFile(j.ID, "trace"), chunk[skip:], true)
+		add := chunk[skip:]
+		if room := int(s.cfg.MaxTraceBytes) - len(j.Trace); len(add) > room {
+			add = append(add[:room:room], fmt.Sprintf("\nJob's log exceeded limit of %d bytes.\nJob execution will continue but no more output will be collected.\n", s.cfg.MaxTraceBytes)...)
+			j.TraceFull = true
+		}
+		j.Trace = append(j.Trace, add...)
+		s.writeState(s.jobFile(j.ID, "trace"), add, true)
+		if j.TraceFull {
+			s.savePipelines(ref.project)
+			w.Header().Set("Range", "0-"+strconv.Itoa(start+len(chunk)))
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 	}
 	w.Header().Set("Range", "0-"+strconv.Itoa(len(j.Trace)))
 	w.WriteHeader(http.StatusAccepted)
@@ -308,6 +324,10 @@ func (s *Server) uploadArtifacts(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = file.Close() }()
 	data, _ := io.ReadAll(file)
+	if int64(len(data)) > s.cfg.MaxArtifactBytes {
+		errs.TooLarge.Write(w)
+		return
+	}
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 	ref := s.jobFor(r, jobToken(r))
