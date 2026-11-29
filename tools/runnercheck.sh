@@ -7,10 +7,11 @@ image=${1:?usage: runnercheck.sh <image>}
 runner=${RUNNER_IMAGE:-gitlab/gitlab-runner:latest}
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 cfg=$(mktemp -d)
-sid=$(docker run -d --rm --network host -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image")
+sid=$(docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image")
 cleanup() {
 	docker rm -f "$sid" >/dev/null 2>&1 || true
 	docker rm -f runnercheck >/dev/null 2>&1 || true
+	docker volume rm "runnercheck-data-$port" >/dev/null 2>&1 || true
 	docker run --rm -v "$cfg:/c" alpine rm -rf /c/. >/dev/null 2>&1 || true
 	rmdir "$cfg" 2>/dev/null || true
 }
@@ -83,4 +84,15 @@ pid=$(wait_pipeline bad failed)
 states=$(api "pipelines/$pid/jobs" | python3 -c 'import json,sys; print(",".join(sorted(j["name"]+"="+j["status"] for j in json.load(sys.stdin))))')
 [ "$states" = "broken=failed,never=skipped" ] || { echo "unexpected job states: $states"; exit 1; }
 echo "failing pipeline failed and skipped the later stage"
+
+# A restart keeps pipelines, traces and artifacts (the container has a data volume).
+good_id=$(api "pipelines?ref=good" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+compile_id=$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="compile"][0])')
+docker stop "$sid" >/dev/null
+sid=$(docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image")
+until curl -sf "127.0.0.1:$port/health" >/dev/null; do sleep 0.1; done
+[ "$(api "pipelines/$pid/jobs" | python3 -c 'import json,sys; print(",".join(sorted(j["name"]+"="+j["status"] for j in json.load(sys.stdin))))')" = "$states" ] || { echo "pipeline lost its jobs across a restart"; exit 1; }
+[ "$(api "jobs/$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="unit"][0])')/trace")" = "$trace" ] || { echo "trace changed across a restart"; exit 1; }
+[ "$(api "jobs/$compile_id/artifacts" | head -c 2)" = "PK" ] || { echo "artifact lost across a restart"; exit 1; }
+echo "pipelines, traces and artifacts survived a restart"
 rm -rf "$work"

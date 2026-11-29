@@ -83,6 +83,7 @@ func (s *Server) requestJob(w http.ResponseWriter, r *http.Request) {
 	var payload map[string]any
 	if ref != nil {
 		payload = s.jobPayload(r, ref)
+		s.savePipelines(ref.project)
 	}
 	s.runMu.Unlock()
 	if ref == nil {
@@ -259,6 +260,7 @@ func (s *Server) patchTrace(w http.ResponseWriter, r *http.Request) {
 	}
 	if skip := len(j.Trace) - start; skip < len(chunk) {
 		j.Trace = append(j.Trace, chunk[skip:]...)
+		s.writeState(s.jobFile(j.ID, "trace"), chunk[skip:], true)
 	}
 	w.Header().Set("Range", "0-"+strconv.Itoa(len(j.Trace)))
 	w.WriteHeader(http.StatusAccepted)
@@ -287,6 +289,7 @@ func (s *Server) updateJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.advance(ref.pipeline)
+		s.savePipelines(ref.project)
 	}
 	w.Header().Set("Job-Status", j.Status)
 	w.WriteHeader(http.StatusOK)
@@ -313,6 +316,8 @@ func (s *Server) uploadArtifacts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref.job.Artifact = &Artifact{Filename: hdr.Filename, Data: data}
+	s.writeState(s.jobFile(ref.job.ID, "artifact"), data, false)
+	s.savePipelines(ref.project)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": ref.job.ID, "size": len(data)})
 }
 

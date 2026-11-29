@@ -18,7 +18,7 @@ A small GitLab API stand-in backed by real git repositories. Point an applicatio
 
 - CI lint: `POST /api/v4/projects/:id/ci/lint` (body `content`, optional `ref` for `include:local`), `GET /api/v4/projects/:id/ci/lint` (the repository's own `.gitlab-ci.yml`, `content_ref`) and `POST /api/v4/ci/lint`. Checks unknown job keys, missing `script`, undefined `stage`, `needs` on a missing job, bad `extends`, and `include:local` files that do not exist. `include:remote`, `project` and `template` are skipped with a warning.
 
-- Pipelines as data: a push, REST commit or new branch with a `.gitlab-ci.yml` creates a pipeline (`GET .../pipelines`, `.../pipelines/:id`, `.../pipelines/:id/jobs`, `POST .../pipeline`). Jobs come out in stage order with `extends`, `default` and simple `rules:if` / `only` / `except` applied, and a file with errors gives a failed pipeline with `yaml_errors`. Nothing runs the jobs yet, and pipelines are not kept across a restart.
+- Pipelines as data: a push, REST commit or new branch with a `.gitlab-ci.yml` creates a pipeline (`GET .../pipelines`, `.../pipelines/:id`, `.../pipelines/:id/jobs`, `POST .../pipeline`). Jobs come out in stage order with `extends`, `default` and simple `rules:if` / `only` / `except` applied, and a file with errors gives a failed pipeline with `yaml_errors`. Jobs are run by a runner (next item).
 
 - Running jobs: a real `gitlab-runner` registers, receives the pending jobs of a pipeline, clones the repository from GitLabAnak, streams a trace (`GET .../jobs/:id/trace`), uploads artifacts and reports success or failure. The pipeline status follows its jobs, and a failure skips later stages. See [Try a pipeline locally](docs/try-a-pipeline.md), which uses [`examples/compose`](examples/compose/compose.yaml). See [`docs/SLICES.md`](docs/SLICES.md) for the order.
 
@@ -47,7 +47,7 @@ GITLAB_PRIVATE_TOKEN=secret bin/gitlabanak        # listens on :8080
 | `GITLAB_DEFAULT_PROJECT_ID` | `100` | The one project that exists at start |
 | `GITLAB_DEFAULT_PROJECT_PATH` | `group/project` | Clone path of the default project |
 | `GITLAB_DEFAULT_BRANCH` | `main` | |
-| `GITLAB_DATA_DIR` | unset | If set, projects are kept as bare git repositories under `<dir>/projects/` and reopened at start. Unset means memory only, nothing written to disk |
+| `GITLAB_DATA_DIR` | unset | If set, projects are kept as bare git repositories under `<dir>/projects/`, and pipelines, jobs, traces and artifacts under `<dir>/state/`, and all are reopened at start. A job that was running at shutdown comes back failed. Unset means memory only, nothing written to disk |
 | `LISTEN_ADDR` | `:8080` | |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 
 	"github.com/leejianrong/gitlabanak/internal/errs"
@@ -14,6 +15,12 @@ func (s *Server) reset(w http.ResponseWriter, _ *http.Request) {
 	defer s.mu.Unlock()
 	if s.cfg.WipeAll != nil {
 		if err := s.cfg.WipeAll(); err != nil {
+			errs.Internal(err.Error()).Write(w)
+			return
+		}
+	}
+	if s.cfg.StateDir != "" {
+		if err := os.RemoveAll(s.cfg.StateDir); err != nil {
 			errs.Internal(err.Error()).Write(w)
 			return
 		}
