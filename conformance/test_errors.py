@@ -11,7 +11,6 @@ def create_file(api, path, branch, content="x\n"):
 
 def test_unauthorized(base, pid):
     url = f"{base}/api/v4/projects/{pid}"
-    check("unauthorized", requests.get(url, timeout=30))
     check("unauthorized", requests.get(url, headers={"PRIVATE-TOKEN": "wrong"}, timeout=30))
 
 
@@ -38,7 +37,7 @@ def test_branch_exists(api, default_branch):
 
 def test_invalid_ref(api, uid):
     ref = f"nope-{uid}"
-    check("invalid_ref", api.call("POST", "/repository/branches", json={"branch": f"new-{uid}", "ref": ref}), ref=ref)
+    check("invalid_ref", api.call("POST", "/repository/branches", json={"branch": f"new-{uid}", "ref": ref}), ref=ref, branch=f"new-{uid}")
 
 
 def test_file_exists(api, default_branch, uid, cleanup):

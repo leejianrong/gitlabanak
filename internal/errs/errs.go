@@ -17,7 +17,7 @@ var (
 	Unauthorized     = Err{http.StatusUnauthorized, "message", "401 Unauthorized"}
 	ProjectNotFound  = Err{http.StatusNotFound, "message", "404 Project Not Found"}
 	FileNotFound     = Err{http.StatusNotFound, "message", "404 File Not Found"}
-	RefMissing       = Err{http.StatusBadRequest, "error", "ref is missing"}
+	RefMissing       = Err{http.StatusBadRequest, "error", "ref is missing, ref is empty"}
 	FileExists       = Err{http.StatusBadRequest, "message", "A file with this name already exists"}
 	FileMissing      = Err{http.StatusBadRequest, "message", "A file with this name doesn't exist"}
 	NotOnBranch      = Err{http.StatusBadRequest, "message", "You can only create or edit files when you are on a branch"}
@@ -32,8 +32,8 @@ var (
 	TooLarge         = Err{http.StatusRequestEntityTooLarge, "message", "413 Request Entity Too Large"}
 )
 
-func InvalidRef(ref string) Err {
-	return Err{http.StatusBadRequest, "message", "Invalid reference name: " + ref}
+func InvalidRef(branch, ref string) Err {
+	return Err{http.StatusBadRequest, "message", "Failed to create branch '" + branch + "': invalid reference name '" + ref + "'"}
 }
 
 func Missing(field string) Err {

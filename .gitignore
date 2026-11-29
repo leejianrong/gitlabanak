@@ -2,3 +2,5 @@
 /gitlabanak
 *.test
 /.claude/
+/.env
+__pycache__/

@@ -264,7 +264,9 @@ func (s *Server) pipelineJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	from, to := paginate(w, r, len(pl.Jobs))
 	out := make([]map[string]any, 0, to-from)
-	for _, j := range pl.Jobs[from:to] {
+	// Newest first, as GitLab lists them: the last job of the last stage comes first.
+	for i := len(pl.Jobs) - 1 - from; i >= len(pl.Jobs)-to; i-- {
+		j := pl.Jobs[i]
 		out = append(out, jobJSON(r, p, pl, j))
 	}
 	writeJSON(w, http.StatusOK, out)

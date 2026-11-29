@@ -87,7 +87,7 @@ def test_pipelines_and_jobs(project, default_branch, uid, cleanup):
     assert project.pipelines.get(pipeline.id).sha == sha
 
     jobs = pipeline.jobs.list(get_all=True)
-    assert [(j.stage, j.name) for j in jobs] == [("build", "compile"), ("test", "unit")]
+    assert [(j.stage, j.name) for j in jobs] == [("test", "unit"), ("build", "compile")]
 
     created = project.pipelines.create({"ref": default_branch})
     assert created.sha == sha and created.id != pipeline.id
