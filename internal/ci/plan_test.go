@@ -223,3 +223,49 @@ func TestResolveExpandsReferencesAndUnknownIsEmpty(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+const workflowFile = `workflow:
+  name: 'Run for $CI_COMMIT_BRANCH ($TARGET)'
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^wip-/'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      variables: {TARGET: prod}
+    - if: '$CI_COMMIT_BRANCH'
+variables: {TARGET: dev}
+job:
+  script: [x]
+  rules:
+    - if: '$TARGET == "prod"'
+`
+
+func TestWorkflowRulesDecideWhetherThereIsAPipeline(t *testing.T) {
+	if p := ci.BuildPlan(workflowFile, nil, vars("wip-x")); !p.Skip || len(p.Jobs) != 0 {
+		t.Errorf("never rule: %+v", p)
+	}
+	if p := ci.BuildPlan(workflowFile, nil, map[string]string{"CI_COMMIT_TAG": "v1"}); !p.Skip {
+		t.Errorf("no rule matches a tag: %+v", p)
+	}
+	p := ci.BuildPlan(workflowFile, nil, vars("main"))
+	if p.Skip || !reflect.DeepEqual(names(p), []string{"test/job"}) || p.Name != "Run for main (prod)" {
+		t.Errorf("main: skip=%v jobs=%v name=%q", p.Skip, names(p), p.Name)
+	}
+	if p := ci.BuildPlan(workflowFile, nil, vars("feat")); p.Skip || len(p.Jobs) != 0 || p.Name != "Run for feat (dev)" {
+		t.Errorf("feat: %+v", p)
+	}
+	if p := ci.BuildPlan("job:\n  script: [x]\n", nil, vars("main")); p.Skip {
+		t.Error("no workflow must not skip")
+	}
+}
+
+func TestLintRejectsUnknownWorkflowKeys(t *testing.T) {
+	for file, want := range map[string]string{
+		"workflow:\n  nope: 1\njob:\n  script: [x]\n":                      "workflow config contains unknown keys: nope",
+		"workflow:\n  rules: [{if: '$A', nope: 1}]\njob:\n  script: [x]\n": "workflow:rules:rule config contains unknown keys: nope",
+		"workflow:\n  rules: [{if: '$A =='}]\njob:\n  script: [x]\n":       "workflow:rules:rule if invalid expression syntax",
+	} {
+		if res := ci.Lint(file, nil); res.Valid || res.Errors[0] != want {
+			t.Errorf("%q: %+v", file, res)
+		}
+	}
+}

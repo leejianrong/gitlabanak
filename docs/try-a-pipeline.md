@@ -50,6 +50,7 @@ The first run pulls `alpine:3` and the runner helper image, so give it a minute.
 
 - `script`, `before_script`, `after_script`, `image`, `variables`, `artifacts` (passed to later stages), `needs`, `extends`, `default`, `allow_failure`, and simple `rules:if` / `only` / `except` are honoured.
 - `variables:` at the top and in a job: the job's wins, and both reach `rules:if` and the runner. `$VAR`, `${VAR}` and `$$` expand inside values, and a name that is not set expands to empty. Predefined variables take precedence in `rules:if`.
+- `workflow:rules` decide whether a push creates a pipeline at all (`when: never`, or no matching rule, means none; the API answers 400 "Pipeline filtered out by workflow rules."). A matching rule's `variables:` reach the jobs, and `workflow:name` shows as `name` on the pipeline.
 - A failing job fails the pipeline and skips the later stages. A job with `needs` starts as soon as the jobs it needs are done.
 - Not supported: `services`, `cache`, `trigger`, merge request pipelines, `when: on_failure` / `always` ordering, retries, environments. Jobs marked `when: manual` stay `manual`.
 - Pipelines, traces and artifacts are held in memory. Restarting GitLabAnak forgets them (the repositories survive when `GITLAB_DATA_DIR` is set).

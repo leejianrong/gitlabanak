@@ -220,3 +220,30 @@ func TestStateShowsPipelinesAndResetClearsThem(t *testing.T) {
 		t.Fatalf("reset left pipelines: %v", got)
 	}
 }
+
+func TestWorkflowRulesFilterPushesAndNameThePipeline(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `workflow:
+  name: 'Build $CI_COMMIT_BRANCH'
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^wip-/'
+      when: never
+    - when: always
+job:
+  script: [x]
+`)
+	if _, err := st.CreateBranch("wip-1", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pipelineList(t, srv.URL, "?ref=wip-1"); len(got) != 0 {
+		t.Errorf("a never rule created %v", got)
+	}
+	main := pipelineList(t, srv.URL, "?ref=main")
+	if len(main) != 1 || main[0]["name"] != "Build main" {
+		t.Fatalf("main pipelines: %v", main)
+	}
+	code, body := post(t, srv.URL+"/api/v4/projects/100/pipeline", map[string]string{"ref": "wip-1"})
+	if code != 400 || fmt.Sprint(body["message"]) != "map[base:[Pipeline filtered out by workflow rules.]]" {
+		t.Errorf("api create: %d %v", code, body)
+	}
+}
