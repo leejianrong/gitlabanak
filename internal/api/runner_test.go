@@ -322,13 +322,14 @@ func TestJobPayloadHasWhatTheRunnerNeeds(t *testing.T) {
 }
 
 func TestStateMachineRefusesIllegalMoves(t *testing.T) {
-	ok := [][2]string{{"created", "pending"}, {"pending", "running"}, {"running", "success"}, {"running", "failed"}, {"created", "skipped"}}
+	ok := [][2]string{{"created", "pending"}, {"pending", "running"}, {"running", "success"}, {"running", "failed"}, {"created", "skipped"},
+		{"created", "canceled"}, {"pending", "canceled"}, {"running", "canceled"}, {"manual", "canceled"}}
 	for _, m := range ok {
 		if !canMove(m[0], m[1]) {
 			t.Errorf("%s -> %s should be allowed", m[0], m[1])
 		}
 	}
-	bad := [][2]string{{"success", "running"}, {"failed", "success"}, {"pending", "success"}, {"created", "running"}, {"running", "pending"}, {"manual", "running"}, {"skipped", "pending"}}
+	bad := [][2]string{{"success", "running"}, {"failed", "success"}, {"pending", "success"}, {"created", "running"}, {"running", "pending"}, {"manual", "running"}, {"skipped", "pending"}, {"success", "canceled"}, {"failed", "canceled"}, {"canceled", "pending"}, {"canceled", "running"}}
 	for _, m := range bad {
 		if canMove(m[0], m[1]) {
 			t.Errorf("%s -> %s should be refused", m[0], m[1])
@@ -345,15 +346,19 @@ func TestDeriveStatus(t *testing.T) {
 		return out
 	}
 	for want, jobs := range map[string][]*PipelineJob{
-		"pending": mk("pending", "created"),
-		"running": mk("running", "created"),
-		"success": mk("success", "success"),
-		"failed":  mk("success", "failed", "skipped"),
-		"manual":  mk("success", "manual"),
+		"pending":  mk("pending", "created"),
+		"running":  mk("running", "created"),
+		"success":  mk("success", "success"),
+		"failed":   mk("success", "failed", "skipped"),
+		"manual":   mk("success", "manual"),
+		"canceled": mk("success", "canceled", "skipped"),
 	} {
 		if got := deriveStatus(jobs); got != want {
 			t.Errorf("%v: got %s, want %s", want, got, want)
 		}
+	}
+	if got := deriveStatus(mk("failed", "canceled")); got != "failed" {
+		t.Errorf("a failure outranks a cancel: %s", got)
 	}
 	if got := deriveStatus(mk("success", "pending", "created")); got != "running" {
 		t.Errorf("between stages: %s", got)
@@ -362,5 +367,18 @@ func TestDeriveStatus(t *testing.T) {
 	allowed[0].AllowFailure = true
 	if got := deriveStatus(allowed); got != "success" {
 		t.Errorf("allowed failure: %s", got)
+	}
+}
+
+func TestGitDepthComesFromTheGitDepthVariable(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "variables: {GIT_DEPTH: \"7\"}\nfull:\n  variables: {GIT_DEPTH: \"0\"}\n  script: [x]\nshallow:\n  script: [x]\n")
+	got := map[string]float64{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		got[j["job_info"].(map[string]any)["name"].(string)] = j["git_info"].(map[string]any)["depth"].(float64)
+	}
+	if !reflect.DeepEqual(got, map[string]float64{"full": 0, "shallow": 7}) {
+		t.Errorf("%v", got)
 	}
 }

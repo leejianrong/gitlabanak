@@ -48,6 +48,7 @@ type PipelineJob struct {
 	TraceFull             bool   // the trace hit its size limit; later chunks are acknowledged and dropped
 	Artifact              *Artifact
 	StartedAt, FinishedAt time.Time
+	Retried               bool // a retry replaced this job; it is kept for its trace and artifacts
 }
 
 type Artifact struct {
@@ -263,12 +264,15 @@ func (s *Server) pipelineJobs(w http.ResponseWriter, r *http.Request) {
 	if pl == nil {
 		return
 	}
-	from, to := paginate(w, r, len(pl.Jobs))
+	jobs := pl.Jobs
+	if r.URL.Query().Get("include_retried") != "true" {
+		jobs = pl.live()
+	}
+	from, to := paginate(w, r, len(jobs))
 	out := make([]map[string]any, 0, to-from)
 	// Newest first, as GitLab lists them: the last job of the last stage comes first.
-	for i := len(pl.Jobs) - 1 - from; i >= len(pl.Jobs)-to; i-- {
-		j := pl.Jobs[i]
-		out = append(out, jobJSON(r, p, pl, j))
+	for i := len(jobs) - 1 - from; i >= len(jobs)-to; i-- {
+		out = append(out, jobJSON(r, p, pl, jobs[i]))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
