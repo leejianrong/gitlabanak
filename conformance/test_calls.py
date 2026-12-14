@@ -91,3 +91,23 @@ def test_pipelines_and_jobs(project, default_branch, uid, cleanup):
 
     created = project.pipelines.create({"ref": default_branch})
     assert created.sha == sha and created.id != pipeline.id
+
+
+def test_current_user_and_user_lookup(base, token):
+    import gitlab
+
+    gl = gitlab.Gitlab(base, private_token=token)
+    gl.auth()
+    assert gl.user.username
+    assert [u.id for u in gl.users.list(username=gl.user.username)] == [gl.user.id]
+
+
+def test_projects_list_and_get_by_path(base, token, project, pid):
+    import gitlab
+
+    gl = gitlab.Gitlab(base, private_token=token)
+    listed = gl.projects.list(get_all=True)
+    assert pid in [p.id for p in listed]
+    assert gl.projects.get(project.path_with_namespace).id == pid
+    found = gl.projects.list(search=project.path, get_all=True)
+    assert pid in [p.id for p in found]
