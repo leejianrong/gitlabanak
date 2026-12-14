@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/leejianrong/gitlabanak/internal/ci"
 	"github.com/leejianrong/gitlabanak/internal/errs"
 )
 
@@ -96,18 +97,7 @@ func (s *Server) requestJob(w http.ResponseWriter, r *http.Request) {
 // jobPayload is the job as gitlab-runner expects to receive it. Callers hold s.runMu.
 func (s *Server) jobPayload(r *http.Request, ref *jobRef) map[string]any {
 	j, pl, p := ref.job, ref.pipeline, ref.project
-	vars := map[string]string{}
-	for k, v := range pl.Vars {
-		vars[k] = v
-	}
-	if m, ok := j.Config["variables"].(map[string]any); ok {
-		for k, v := range m {
-			if mv, ok := v.(map[string]any); ok {
-				v = mv["value"]
-			}
-			vars[k] = fmt.Sprint(v)
-		}
-	}
+	vars := ci.Resolve(pl.Vars, ci.VarsOf(j.Config["variables"]))
 	base := "http://" + r.Host
 	repo := "http://gitlab-ci-token:" + j.Token + "@" + r.Host + "/" + p.Path + ".git"
 	for k, v := range map[string]string{

@@ -188,3 +188,38 @@ func TestTopLevelKeywordsActAsDefaultsAndDefaultBlockWins(t *testing.T) {
 		t.Errorf("a job's own image must win: %v", p.Jobs[1].Config)
 	}
 }
+
+func TestBracedVariablesWorkInRules(t *testing.T) {
+	e, err := ci.Compile(`${A} == "1" && ${MISSING} == null`)
+	if err != nil || !e(map[string]string{"A": "1"}) {
+		t.Errorf("braced: %v", err)
+	}
+	if _, err := ci.Compile(`${A == "1"`); err == nil {
+		t.Error("unclosed brace compiled")
+	}
+}
+
+func TestJobVariablesFeedItsOwnRulesAndOverrideGlobalOnes(t *testing.T) {
+	file := `variables: {TARGET: staging, KIND: "$TARGET-app"}
+a:
+  script: [x]
+  variables: {TARGET: prod}
+  rules:
+    - if: '$TARGET == "prod" && $KIND == "prod-app"'
+b:
+  script: [x]
+  rules:
+    - if: '$TARGET == "prod"'
+`
+	if got := names(ci.BuildPlan(file, nil, vars("main"))); !reflect.DeepEqual(got, []string{"test/a"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestResolveExpandsReferencesAndUnknownIsEmpty(t *testing.T) {
+	got := ci.Resolve(map[string]string{"MSG": "cost $5"}, map[string]string{"A": "x", "B": "${A}-$A-$NOPE-$$A", "C": "$B", "LOOP": "$LOOP"})
+	want := map[string]string{"MSG": "cost $5", "A": "x", "B": "x-x--$A", "C": "x-x--$A", "LOOP": ""}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
+	}
+}
