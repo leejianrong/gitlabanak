@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"reflect"
 	"strings"
@@ -283,5 +284,48 @@ job:
 	code, body := post(t, srv.URL+"/api/v4/projects/100/pipeline", map[string]string{"ref": "wip-1"})
 	if code != 400 || fmt.Sprint(body["message"]) != "map[base:[Pipeline filtered out by workflow rules.]]" {
 		t.Errorf("api create: %d %v", code, body)
+	}
+}
+
+func TestIncludeProjectFromASecondProject(t *testing.T) {
+	srv, st := fileServer(t)
+	if code, out := do(t, http.MethodPost, srv.URL+"/_admin/projects", auth, `{"id":101,"path":"shared/ci"}`); code != 201 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if code, out := do(t, http.MethodPost, srv.URL+"/api/v4/projects/101/repository/files/shared.yml", auth,
+		`{"branch":"main","content":"shared-job:\n  script: [x]\n","commit_message":"add"}`); code != 201 {
+		t.Fatalf("file in the second project: %d %v", code, out)
+	}
+	commitFile(t, st, "main", ".gitlab-ci.yml", "include:\n  - project: shared/ci\n    file: shared.yml\nown:\n  script: [x]\n")
+	ps := pipelineList(t, srv.URL, "")
+	if len(ps) != 1 || ps[0]["status"] == "failed" {
+		t.Fatalf("%v", ps)
+	}
+	if names, _ := jobNames(t, srv.URL, ps[0]["id"]); len(names) != 2 {
+		t.Errorf("jobs %v", names)
+	}
+}
+
+func TestIncludeTemplateFromTheTemplatesDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+"/Jobs", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/Jobs/Build.gitlab-ci.yml", []byte("tpl-job:\n  script: [x]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv, st := templateServer(t, dir)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "include:\n  - template: Jobs/Build.gitlab-ci.yml\nown:\n  script: [x]\n")
+	ps := pipelineList(t, srv.URL, "")
+	if len(ps) != 1 || ps[0]["status"] == "failed" {
+		t.Fatalf("%v", ps)
+	}
+	if names, _ := jobNames(t, srv.URL, ps[0]["id"]); len(names) != 2 {
+		t.Errorf("jobs %v", names)
+	}
+	for _, name := range []string{"../escape.yml", "/etc/passwd", "Jobs/Nope.gitlab-ci.yml"} {
+		if _, err := (&Server{cfg: Config{TemplatesDir: dir}}).templateFile(name); err == nil {
+			t.Errorf("%q was served", name)
+		}
 	}
 }
