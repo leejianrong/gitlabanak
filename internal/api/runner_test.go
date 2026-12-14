@@ -364,3 +364,21 @@ func TestDeriveStatus(t *testing.T) {
 		t.Errorf("allowed failure: %s", got)
 	}
 }
+
+func TestParallelJobsGetTheirNodeVariables(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "shard:\n  parallel: 2\n  script: [x]\n")
+	seen := map[string]string{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		vars := map[string]string{}
+		for _, v := range j["variables"].([]any) {
+			m := v.(map[string]any)
+			vars[m["key"].(string)] = m["value"].(string)
+		}
+		seen[j["job_info"].(map[string]any)["name"].(string)] = vars["CI_NODE_INDEX"] + "/" + vars["CI_NODE_TOTAL"]
+	}
+	if !reflect.DeepEqual(seen, map[string]string{"shard 1/2": "1/2", "shard 2/2": "2/2"}) {
+		t.Errorf("%v", seen)
+	}
+}
