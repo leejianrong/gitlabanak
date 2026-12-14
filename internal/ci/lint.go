@@ -32,11 +32,17 @@ var (
 	ErrFileNotFound    = errors.New("file not found")
 )
 
+// TemplateFile returns a template by name, such as Jobs/Build.gitlab-ci.yml.
+type TemplateFile func(name string) (string, bool)
+
 // Option adds a source of included files.
 type Option func(*linter)
 
 // WithProjects resolves include:project.
 func WithProjects(f ProjectFile) Option { return func(l *linter) { l.projects = f } }
+
+// WithTemplates resolves include:template.
+func WithTemplates(f TemplateFile) Option { return func(l *linter) { l.templates = f } }
 
 // Keys of the pipeline file that are not jobs.
 var reserved = map[string]bool{
@@ -60,16 +66,17 @@ var defaultStages = []string{"build", "test", "deploy"}
 const maxIncludeDepth = 100
 
 type linter struct {
-	local    LocalFile
-	projects ProjectFile
-	res      Result
-	jobs     []job // in file order, includes after the including file
-	stage    []string
-	seen     map[string]bool       // top-level keys already taken, so the including file wins
-	deflt    *yaml.Node            // the default: block
-	vars     *yaml.Node            // the top-level variables: block
-	flow     *yaml.Node            // the workflow: block
-	globs    map[string]*yaml.Node // top-level image, services, before_script, after_script, cache: defaults in all but name
+	local     LocalFile
+	projects  ProjectFile
+	templates TemplateFile
+	res       Result
+	jobs      []job // in file order, includes after the including file
+	stage     []string
+	seen      map[string]bool       // top-level keys already taken, so the including file wins
+	deflt     *yaml.Node            // the default: block
+	vars      *yaml.Node            // the top-level variables: block
+	flow      *yaml.Node            // the workflow: block
+	globs     map[string]*yaml.Node // top-level image, services, before_script, after_script, cache: defaults in all but name
 }
 
 type job struct {
@@ -180,6 +187,10 @@ func (l *linter) follow(n *yaml.Node, stack []string, depth int) {
 				l.followProject(it, project.Value, stack, depth)
 				continue
 			}
+			if tpl := value(it, "template"); tpl != nil && l.templates != nil {
+				l.followTemplate(tpl.Value, stack, depth)
+				continue
+			}
 			for i := 0; i+1 < len(it.Content); i += 2 {
 				switch k, v := it.Content[i].Value, it.Content[i+1].Value; k {
 				case "local":
@@ -216,6 +227,27 @@ func (l *linter) follow(n *yaml.Node, stack []string, depth int) {
 			}
 			l.load(root.Content[0], append(stack, file), depth+1)
 		}
+	}
+}
+
+// followTemplate loads one include:template entry.
+func (l *linter) followTemplate(name string, stack []string, depth int) {
+	key := "template:" + name
+	content, ok := l.templates(name)
+	switch {
+	case !ok:
+		l.errorf("Template `%s` not found!", name)
+	case slices.Contains(stack, key):
+		l.errorf("Include `%s` is included recursively", name)
+	case depth >= maxIncludeDepth:
+		l.errorf("Maximum of %d nested includes reached", maxIncludeDepth)
+	default:
+		var root yaml.Node
+		if err := yaml.Unmarshal([]byte(content), &root); err != nil || len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {
+			l.errorf("Included file `%s` does not have valid YAML syntax!", name)
+			return
+		}
+		l.load(root.Content[0], append(stack, key), depth+1)
 	}
 }
 

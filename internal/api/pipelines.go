@@ -98,7 +98,7 @@ func (s *Server) plan(p *Project, sha, ref string, tag bool) (ci.Plan, gitstore.
 	if err != nil {
 		return ci.Plan{}, gitstore.CommitDetail{}, false
 	}
-	return ci.BuildPlan(string(f.Content), readLocal(p.Store, sha), s.predefined(p, commit, ref, tag, "push"), ci.WithProjects(s.projectFile)), commit, true
+	return ci.BuildPlan(string(f.Content), readLocal(p.Store, sha), s.predefined(p, commit, ref, tag, "push"), s.ciOptions()...), commit, true
 }
 
 func (s *Server) predefined(p *Project, c gitstore.CommitDetail, ref string, tag bool, source string) map[string]string {
@@ -307,7 +307,7 @@ func (s *Server) createPipeline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vars := s.predefined(p, commit, ref, false, "api")
-	plan := ci.BuildPlan(string(f.Content), readLocal(p.Store, commit.ID), vars, ci.WithProjects(s.projectFile))
+	plan := ci.BuildPlan(string(f.Content), readLocal(p.Store, commit.ID), vars, s.ciOptions()...)
 	if plan.Skip {
 		plan.Errors = []string{"Pipeline filtered out by workflow rules."}
 	} else if len(plan.Errors) == 0 && len(plan.Jobs) == 0 {

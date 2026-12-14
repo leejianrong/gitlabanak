@@ -115,3 +115,20 @@ func TestIncludeProjectFilesAppearInThePlanAndTheirErrorsAreLintErrors(t *testin
 		t.Errorf("without a resolver the include is skipped with a warning: %+v", res)
 	}
 }
+
+func TestIncludeTemplateReadsFromTheTemplateSource(t *testing.T) {
+	tpl := map[string]string{"Jobs/Build.gitlab-ci.yml": "build:\n  script: [make]\n"}
+	opt := ci.WithTemplates(func(name string) (string, bool) { c, ok := tpl[name]; return c, ok })
+	plan := ci.BuildPlan("include:\n  - template: Jobs/Build.gitlab-ci.yml\nmine:\n  script: [x]\n", nil, nil, opt)
+	if len(plan.Errors) != 0 || len(plan.Jobs) != 2 {
+		t.Fatalf("%+v", plan)
+	}
+	res := ci.Lint("include:\n  - template: Nope.gitlab-ci.yml\njob:\n  script: [x]\n", nil, opt)
+	if res.Valid || len(res.Errors) != 1 || res.Errors[0] != "Template `Nope.gitlab-ci.yml` not found!" {
+		t.Errorf("missing template: %+v", res)
+	}
+	res = ci.Lint("include:\n  - template: Jobs/Build.gitlab-ci.yml\njob:\n  script: [x]\n", nil)
+	if !res.Valid || len(res.Warnings) != 1 {
+		t.Errorf("without a template source it is a warning: %+v", res)
+	}
+}
