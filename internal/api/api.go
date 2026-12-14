@@ -89,6 +89,8 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("GET /api/v4/user", s.currentUser)
+	mux.HandleFunc("GET /api/v4/users", s.listUsers)
 	mux.HandleFunc("GET /api/v4/projects/{id}", s.getProject)
 	const files = "/api/v4/projects/{id}/repository/files/{path...}"
 	mux.HandleFunc("GET "+files, s.getFile)
