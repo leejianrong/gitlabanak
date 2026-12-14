@@ -113,6 +113,22 @@ def test_projects_list_and_get_by_path(base, token, project, pid):
     assert pid in [p.id for p in found]
 
 
+def test_tags_create_get_list_delete(project, default_branch, uid, cleanup):
+    name = f"v-{uid}"
+    tag = project.tags.create({"tag_name": name, "ref": default_branch, "message": "conformance"})
+    cleanup.append(lambda p: p.tags.delete(name))
+    assert tag.name == name and tag.message == "conformance"
+    assert project.tags.get(name).commit["id"] == project.commits.list(ref_name=default_branch, per_page=1, get_all=False)[0].id
+    assert name in [t.name for t in project.tags.list(search=name, get_all=True)]
+    with pytest.raises(exceptions.GitlabCreateError) as err:
+        project.tags.create({"tag_name": name, "ref": default_branch})
+    assert err.value.response_code == 409
+    project.tags.delete(name)
+    with pytest.raises(exceptions.GitlabGetError) as err:
+        project.tags.get(name)
+    assert err.value.response_code == 404
+
+
 def test_merge_requests_create_get_list_update(project, default_branch, uid, cleanup):
     branch = f"mr-{uid}"
     project.branches.create({"branch": branch, "ref": default_branch})

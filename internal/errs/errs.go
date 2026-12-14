@@ -29,12 +29,22 @@ var (
 	BranchNotFound   = Err{http.StatusNotFound, "message", "404 Branch Not Found"}
 	BranchExists     = Err{http.StatusBadRequest, "message", "Branch already exists"}
 	InvalidBranch    = Err{http.StatusBadRequest, "message", "Branch name is invalid"}
+	TagNotFound      = Err{http.StatusNotFound, "message", "404 Tag Not Found"}
+	InvalidTag       = Err{http.StatusBadRequest, "message", "Tag name invalid"}
 	NotImplemented   = Err{http.StatusNotImplemented, "message", "not implemented"}
 	TooLarge         = Err{http.StatusRequestEntityTooLarge, "message", "413 Request Entity Too Large"}
 )
 
 func InvalidRef(branch, ref string) Err {
 	return Err{http.StatusBadRequest, "message", "Failed to create branch '" + branch + "': invalid reference name '" + ref + "'"}
+}
+
+func TagExists(name string) Err {
+	return Err{http.StatusConflict, "message", "Tag " + name + " already exists"}
+}
+
+func TargetInvalid(ref string) Err {
+	return Err{http.StatusBadRequest, "message", "Target " + ref + " is invalid"}
 }
 
 func Missing(field string) Err {
