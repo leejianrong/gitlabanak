@@ -7,11 +7,13 @@ import (
 
 // A job moves created -> pending -> running -> success or failed. A job that can no longer
 // run because an earlier one failed goes created or pending -> skipped. Manual jobs stay
-// manual: nothing starts them.
+// manual: nothing starts them. Anything that has not finished can be canceled. A retry does not
+// move a job: it adds a new one and marks the old one Retried, so it no longer counts.
 var transitions = map[string][]string{
-	"created": {"pending", "skipped"},
-	"pending": {"running", "skipped"},
-	"running": {"success", "failed"},
+	"created": {"pending", "skipped", "canceled"},
+	"pending": {"running", "skipped", "canceled"},
+	"running": {"success", "failed", "canceled"},
+	"manual":  {"canceled"},
 }
 
 func canMove(from, to string) bool { return slices.Contains(transitions[from], to) }
@@ -25,7 +27,7 @@ func (s *Server) move(j *PipelineJob, to string) error {
 	switch to {
 	case "running":
 		j.StartedAt = now
-	case "success", "failed":
+	case "success", "failed", "canceled":
 		j.FinishedAt = now
 	}
 	j.Status = to
@@ -39,22 +41,23 @@ func settled(j *PipelineJob) bool {
 
 // blocked reports whether a job's outcome means later jobs that depend on it cannot run.
 func blocked(j *PipelineJob) bool {
-	return j.Status == "skipped" || j.Status == "failed" && !j.AllowFailure
+	return j.Status == "skipped" || j.Status == "canceled" || j.Status == "failed" && !j.AllowFailure
 }
 
 // advance starts the jobs that became ready, skips the ones that never will run, and
 // recomputes the pipeline status. Callers hold s.runMu.
 func (s *Server) advance(pl *Pipeline) {
+	live := pl.live()
 	for changed := true; changed; {
 		changed = false
-		for _, j := range pl.Jobs {
+		for _, j := range live {
 			if j.Status != "created" {
 				continue
 			}
 			var deps []*PipelineJob
 			if len(j.Needs) > 0 {
 				for _, n := range j.Needs {
-					for _, o := range pl.Jobs {
+					for _, o := range live {
 						if o.Name == n {
 							deps = append(deps, o)
 						}
@@ -62,7 +65,7 @@ func (s *Server) advance(pl *Pipeline) {
 				}
 			} else {
 				idx := slices.Index(pl.Stages, j.Stage)
-				for _, o := range pl.Jobs {
+				for _, o := range live {
 					if slices.Index(pl.Stages, o.Stage) < idx {
 						deps = append(deps, o)
 					}
@@ -78,12 +81,17 @@ func (s *Server) advance(pl *Pipeline) {
 			}
 		}
 	}
-	pl.Status = deriveStatus(pl.Jobs)
+	pl.Status = deriveStatus(live)
+}
+
+// live is the jobs that count: the latest of each name, not the ones a retry replaced.
+func (pl *Pipeline) live() []*PipelineJob {
+	return slices.DeleteFunc(slices.Clone(pl.Jobs), func(j *PipelineJob) bool { return j.Retried })
 }
 
 // deriveStatus is the pipeline status implied by its jobs.
 func deriveStatus(jobs []*PipelineJob) string {
-	var running, pending, created, started, failed, manual bool
+	var running, pending, created, started, failed, manual, canceled bool
 	for _, j := range jobs {
 		switch j.Status {
 		case "running":
@@ -94,6 +102,8 @@ func deriveStatus(jobs []*PipelineJob) string {
 			created = true
 		case "manual":
 			manual = true
+		case "canceled":
+			canceled = true
 		}
 		if j.Status == "failed" && !j.AllowFailure {
 			failed = true
@@ -109,6 +119,8 @@ func deriveStatus(jobs []*PipelineJob) string {
 		return "pending"
 	case failed:
 		return "failed"
+	case canceled:
+		return "canceled"
 	case manual:
 		return "manual"
 	}
