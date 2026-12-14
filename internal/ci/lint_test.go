@@ -71,3 +71,64 @@ func TestIncludingFileOverridesIncludedKeys(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+func projects(files map[string]string) ci.ProjectFile {
+	return func(project, ref, file string) (string, error) {
+		if project != "shared/ci" {
+			return "", ci.ErrProjectNotFound
+		}
+		if ref != "" && ref != "v1" {
+			return "", ci.ErrRefNotFound
+		}
+		c, ok := files[ref+":"+file]
+		if !ok {
+			return "", ci.ErrFileNotFound
+		}
+		return c, nil
+	}
+}
+
+func TestIncludeProjectFilesAppearInThePlanAndTheirErrorsAreLintErrors(t *testing.T) {
+	files := map[string]string{":b.yml": "build:\n  script: [make]\n", "v1:b.yml": "old:\n  script: [make]\n", ":nested.yml": "include:\n  - project: shared/ci\n    file: b.yml\n"}
+	opt := ci.WithProjects(projects(files))
+	plan := ci.BuildPlan("include:\n  - project: shared/ci\n    file: /b.yml\n  - project: shared/ci\n    ref: v1\n    file: [b.yml]\nmine:\n  script: [x]\n", nil, nil, opt)
+	if len(plan.Errors) != 0 || len(plan.Jobs) != 3 {
+		t.Fatalf("%+v", plan)
+	}
+	if got := ci.BuildPlan("include:\n  - project: shared/ci\n    file: nested.yml\nmine:\n  script: [x]\n", nil, nil, opt); len(got.Errors) != 0 || len(got.Jobs) != 2 {
+		t.Errorf("nested: %+v", got)
+	}
+	for include, want := range map[string]string{
+		"project: other/x\n    file: a.yml":                  "Project `other/x` not found or access denied! Make sure any includes in the pipeline configuration are correctly defined.",
+		"project: shared/ci\n    ref: nope\n    file: b.yml": "Project `shared/ci` reference `nope` does not exist!",
+		"project: shared/ci\n    file: missing.yml":          "Project `shared/ci` file `/missing.yml` does not exist!",
+	} {
+		res := ci.Lint("include:\n  - "+include+"\njob:\n  script: [x]\n", nil, opt)
+		if res.Valid || len(res.Errors) != 1 || res.Errors[0] != want {
+			t.Errorf("%s: %+v", include, res)
+		}
+	}
+	if res := ci.Lint("include:\n  - remote: https://example.com/x.yml\n  - project: shared/ci\n    file: b.yml\njob:\n  script: [x]\n", nil, opt); !res.Valid || len(res.Warnings) != 1 {
+		t.Errorf("remote stays a warning: %+v", res)
+	}
+	if res := ci.Lint("include:\n  - project: shared/ci\n    file: b.yml\njob:\n  script: [x]\n", nil); !res.Valid || len(res.Warnings) != 1 {
+		t.Errorf("without a resolver the include is skipped with a warning: %+v", res)
+	}
+}
+
+func TestIncludeTemplateReadsFromTheTemplateSource(t *testing.T) {
+	tpl := map[string]string{"Jobs/Build.gitlab-ci.yml": "build:\n  script: [make]\n"}
+	opt := ci.WithTemplates(func(name string) (string, bool) { c, ok := tpl[name]; return c, ok })
+	plan := ci.BuildPlan("include:\n  - template: Jobs/Build.gitlab-ci.yml\nmine:\n  script: [x]\n", nil, nil, opt)
+	if len(plan.Errors) != 0 || len(plan.Jobs) != 2 {
+		t.Fatalf("%+v", plan)
+	}
+	res := ci.Lint("include:\n  - template: Nope.gitlab-ci.yml\njob:\n  script: [x]\n", nil, opt)
+	if res.Valid || len(res.Errors) != 1 || res.Errors[0] != "Template `Nope.gitlab-ci.yml` not found!" {
+		t.Errorf("missing template: %+v", res)
+	}
+	res = ci.Lint("include:\n  - template: Jobs/Build.gitlab-ci.yml\njob:\n  script: [x]\n", nil)
+	if !res.Valid || len(res.Warnings) != 1 {
+		t.Errorf("without a template source it is a warning: %+v", res)
+	}
+}

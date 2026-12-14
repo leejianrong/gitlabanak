@@ -124,7 +124,7 @@ func (s *Server) jobPayload(r *http.Request, ref *jobRef) map[string]any {
 	out := map[string]any{
 		"id": j.ID, "token": j.Token, "allow_git_fetch": true,
 		"job_info":    map[string]any{"name": j.Name, "stage": j.Stage, "project_id": p.ID, "project_name": p.Path[strings.LastIndex(p.Path, "/")+1:]},
-		"git_info":    map[string]any{"repo_url": repo, "ref": pl.Ref, "sha": pl.SHA, "before_sha": strings.Repeat("0", 40), "ref_type": refType, "refspecs": []string{refspec}, "depth": 0},
+		"git_info":    map[string]any{"repo_url": repo, "ref": pl.Ref, "sha": pl.SHA, "before_sha": strings.Repeat("0", 40), "ref_type": refType, "refspecs": []string{refspec}, "depth": gitDepth(vars)},
 		"runner_info": map[string]any{"timeout": 3600},
 		"variables":   list,
 		"steps":       steps(j.Config),
@@ -189,6 +189,15 @@ func cachePayload(v any, vars map[string]string) []any {
 		out = append(out, map[string]any{"key": ci.Resolve(vars, map[string]string{"": key})[""], "paths": paths, "policy": policy, "when": when, "untracked": untracked})
 	}
 	return out
+}
+
+// gitDepth is GIT_DEPTH when it is a positive number, else 0 (a full clone).
+func gitDepth(vars map[string]string) int {
+	n, err := strconv.Atoi(vars["GIT_DEPTH"])
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 // steps maps before_script and script to the runner's "script" step, and after_script to its own.

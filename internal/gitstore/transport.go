@@ -10,6 +10,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp/capability"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
 )
@@ -59,6 +60,10 @@ func (s *Store) Advertise(service string, w io.Writer) error {
 		}
 	default:
 		return fmt.Errorf("unknown service %q", service)
+	}
+	if service == UploadPack {
+		_ = ar.Capabilities.Set(capability.Shallow)
+		_ = ar.Capabilities.Set(capability.DeepenRelative)
 	}
 	ar.Prefix = [][]byte{[]byte("# service=" + service), pktline.Flush}
 	return ar.Encode(w)
@@ -117,6 +122,9 @@ func (s *Store) uploadPack(ctx context.Context, t transport.Transport, ep *trans
 	}
 	if err := sc.Err(); err != nil {
 		return err
+	}
+	if !req.Depth.IsZero() || len(req.Shallows) > 0 {
+		return s.shallowUploadPack(req, done, w)
 	}
 	if !done && len(req.Haves) > 0 {
 		return pktline.NewEncoder(w).EncodeString("NAK\n")
