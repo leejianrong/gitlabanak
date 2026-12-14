@@ -47,6 +47,7 @@ type Config struct {
 	NewStore                        func(id int, branch string) (*gitstore.Store, error)
 	WipeAll                         func() error
 	SavePath                        func(id int, path string) error // keeps a project's clone path across restarts
+	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
 	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
 	MaxArtifactBytes, MaxTraceBytes int64                           // per job; 0 means GitLab's default of 100 MiB
 }

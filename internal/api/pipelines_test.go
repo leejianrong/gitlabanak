@@ -305,3 +305,27 @@ func TestIncludeProjectFromASecondProject(t *testing.T) {
 		t.Errorf("jobs %v", names)
 	}
 }
+
+func TestIncludeTemplateFromTheTemplatesDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+"/Jobs", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/Jobs/Build.gitlab-ci.yml", []byte("tpl-job:\n  script: [x]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv, st := templateServer(t, dir)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "include:\n  - template: Jobs/Build.gitlab-ci.yml\nown:\n  script: [x]\n")
+	ps := pipelineList(t, srv.URL, "")
+	if len(ps) != 1 || ps[0]["status"] == "failed" {
+		t.Fatalf("%v", ps)
+	}
+	if names, _ := jobNames(t, srv.URL, ps[0]["id"]); len(names) != 2 {
+		t.Errorf("jobs %v", names)
+	}
+	for _, name := range []string{"../escape.yml", "/etc/passwd", "Jobs/Nope.gitlab-ci.yml"} {
+		if _, err := (&Server{cfg: Config{TemplatesDir: dir}}).templateFile(name); err == nil {
+			t.Errorf("%q was served", name)
+		}
+	}
+}
