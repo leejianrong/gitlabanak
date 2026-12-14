@@ -28,6 +28,7 @@ type Pipeline struct {
 	YamlErrors         string
 	CreatedAt          time.Time
 	Stages             []string
+	Name               string
 	Vars               map[string]string // the predefined variables
 	Jobs               []*PipelineJob
 }
@@ -80,7 +81,7 @@ func (s *Server) onRefUpdate(p *Project, c gitstore.RefChange) {
 	}
 	// A push without a CI file, or whose rules select no job, creates no pipeline.
 	plan, commit, ok := s.plan(p, c.SHA, ref, isTag)
-	if !ok || len(plan.Errors) == 0 && len(plan.Jobs) == 0 {
+	if !ok || plan.Skip || len(plan.Errors) == 0 && len(plan.Jobs) == 0 {
 		return
 	}
 	s.addPipeline(p, s.newPipeline(p, c.SHA, ref, isTag, "push", commit.CommittedAt, plan, s.predefined(p, commit, ref, isTag, "push")))
@@ -121,7 +122,7 @@ func (s *Server) predefined(p *Project, c gitstore.CommitDetail, ref string, tag
 // newPipeline turns a plan into a pipeline: failed with yaml_errors when the plan has errors.
 // created_at is the commit time, not the wall clock, so repeated runs give identical output.
 func (s *Server) newPipeline(p *Project, sha, ref string, tag bool, source string, at time.Time, plan ci.Plan, predefined map[string]string) *Pipeline {
-	pl := &Pipeline{ID: int(s.pipelineIDs.Add(1)), ProjectID: p.ID, SHA: sha, Ref: ref, Tag: tag, Source: source, Status: "pending", CreatedAt: at, Stages: plan.Stages, Vars: predefined}
+	pl := &Pipeline{ID: int(s.pipelineIDs.Add(1)), ProjectID: p.ID, SHA: sha, Ref: ref, Tag: tag, Source: source, Status: "pending", CreatedAt: at, Stages: plan.Stages, Name: plan.Name, Vars: predefined}
 	if len(plan.Errors) > 0 {
 		pl.Status, pl.YamlErrors = "failed", strings.Join(plan.Errors, "\n")
 		return pl
@@ -175,7 +176,7 @@ func (ps *pipelines) get(id int) *Pipeline {
 func (s *Server) pipelineJSON(r *http.Request, p *Project, pl *Pipeline, full bool) map[string]any {
 	t := pl.CreatedAt.UTC().Format(gitlabTime)
 	out := map[string]any{
-		"id": pl.ID, "iid": pl.IID, "project_id": pl.ProjectID, "sha": pl.SHA, "ref": pl.Ref,
+		"id": pl.ID, "iid": pl.IID, "project_id": pl.ProjectID, "sha": pl.SHA, "ref": pl.Ref, "name": pl.Name,
 		"status": pl.Status, "source": pl.Source, "created_at": t, "updated_at": t,
 		"web_url": "http://" + r.Host + "/" + p.Path + "/-/pipelines/" + strconv.Itoa(pl.ID),
 	}
@@ -303,7 +304,9 @@ func (s *Server) createPipeline(w http.ResponseWriter, r *http.Request) {
 	}
 	vars := s.predefined(p, commit, ref, false, "api")
 	plan := ci.BuildPlan(string(f.Content), readLocal(p.Store, commit.ID), vars)
-	if len(plan.Errors) == 0 && len(plan.Jobs) == 0 {
+	if plan.Skip {
+		plan.Errors = []string{"Pipeline filtered out by workflow rules."}
+	} else if len(plan.Errors) == 0 && len(plan.Jobs) == 0 {
 		plan.Errors = []string{"No stages / jobs for this pipeline."}
 	}
 	if len(plan.Errors) > 0 {

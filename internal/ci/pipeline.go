@@ -26,6 +26,8 @@ type Plan struct {
 	Errors []string
 	Stages []string
 	Jobs   []Job
+	Skip   bool   // workflow:rules say no pipeline for this ref
+	Name   string // workflow:name with its variables expanded
 }
 
 // BuildPlan expands content into jobs. vars are the predefined variables used by rules:if, only
@@ -48,6 +50,44 @@ func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
 	}
 	fileVars := VarsOf(global)
 
+	var flow struct {
+		Name  string
+		Rules []map[string]any
+	}
+	if l.flow != nil {
+		_ = l.flow.Decode(&flow)
+	}
+	if len(flow.Rules) > 0 {
+		env := Resolve(nil, fileVars)
+		for k, v := range vars {
+			env[k] = v
+		}
+		chosen := -1
+		for i, r := range flow.Rules {
+			if cond, ok := r["if"].(string); ok {
+				if e, err := Compile(cond); err != nil || !e(env) {
+					continue
+				}
+			}
+			chosen = i
+			break
+		}
+		if chosen < 0 || flow.Rules[chosen]["when"] == "never" {
+			return Plan{Skip: true, Stages: all}
+		}
+		for k, v := range VarsOf(flow.Rules[chosen]["variables"]) {
+			fileVars[k] = v
+		}
+	}
+	plan := Plan{}
+	if flow.Name != "" {
+		env := Resolve(nil, fileVars)
+		for k, v := range vars {
+			env[k] = v
+		}
+		plan.Name = strings.TrimSpace(Resolve(env, map[string]string{"": flow.Name})[""])
+	}
+
 	byName := map[string]*yaml.Node{}
 	for _, j := range l.jobs {
 		byName[j.name] = j.node
@@ -66,7 +106,6 @@ func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
 		}
 	}
 
-	var plan Plan
 	plan.Stages = all
 	for _, j := range l.jobs {
 		if strings.HasPrefix(j.name, ".") {
