@@ -165,3 +165,18 @@ def test_merge_requests_close_reopen_and_merge(project, default_branch, uid, cle
     assert project.files.get(path, ref=default_branch).file_path == path
     with pytest.raises(exceptions.GitlabMRClosedError):
         merged.merge()
+
+
+def test_pipeline_and_job_cancel_and_retry(project, default_branch, uid, cleanup):
+    ci = "stages: [build, test]\ncompile:\n  stage: build\n  script: [echo build]\nunit:\n  stage: test\n  script: [echo test]\n"
+    project.files.create({"file_path": ".gitlab-ci.yml", "branch": default_branch, "content": ci, "commit_message": f"ci {uid}"})
+    cleanup.append(lambda p: p.files.delete(".gitlab-ci.yml", default_branch, "cleanup"))
+    pipeline = project.pipelines.create({"ref": default_branch})
+    pipeline.cancel()
+    assert project.pipelines.get(pipeline.id).status == "canceled"
+    pipeline.retry()
+    jobs = {j.name: j for j in project.pipelines.get(pipeline.id).jobs.list(get_all=True)}
+    assert set(jobs) == {"compile", "unit"} and all(j.status != "canceled" for j in jobs.values())
+    project.jobs.get(jobs["compile"].id).cancel()
+    assert project.jobs.get(jobs["compile"].id).status == "canceled"
+    project.jobs.get(jobs["compile"].id).retry()
