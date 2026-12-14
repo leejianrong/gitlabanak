@@ -35,8 +35,8 @@ type Plan struct {
 // BuildPlan expands content into jobs. vars are the predefined variables used by rules:if, only
 // and except; variables: from the file are added underneath them. Each job's Config["variables"]
 // holds the global variables with the job's own on top.
-func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
-	l := parse(content, local)
+func BuildPlan(content string, local LocalFile, vars map[string]string, opts ...Option) Plan {
+	l := parse(content, local, opts...)
 	if len(l.res.Errors) > 0 {
 		return Plan{Errors: l.res.Errors}
 	}

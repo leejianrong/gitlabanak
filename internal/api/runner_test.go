@@ -387,3 +387,16 @@ func TestParallelJobsGetTheirNodeVariables(t *testing.T) {
 		t.Errorf("%v", seen)
 	}
 }
+
+func TestGitDepthComesFromTheGitDepthVariable(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "variables: {GIT_DEPTH: \"7\"}\nfull:\n  variables: {GIT_DEPTH: \"0\"}\n  script: [x]\nshallow:\n  script: [x]\n")
+	got := map[string]float64{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		got[j["job_info"].(map[string]any)["name"].(string)] = j["git_info"].(map[string]any)["depth"].(float64)
+	}
+	if !reflect.DeepEqual(got, map[string]float64{"full": 0, "shallow": 7}) {
+		t.Errorf("%v", got)
+	}
+}
