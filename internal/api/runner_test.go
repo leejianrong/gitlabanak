@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -367,6 +368,47 @@ func TestDeriveStatus(t *testing.T) {
 	allowed[0].AllowFailure = true
 	if got := deriveStatus(allowed); got != "success" {
 		t.Errorf("allowed failure: %s", got)
+	}
+}
+
+func TestNeedsArtifactsFalseAndDependenciesChooseWhichArtifactsAJobGets(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `stages: [a, b]
+a1: {stage: a, script: [x]}
+a2: {stage: a, script: [x]}
+needs-one:
+  stage: b
+  script: [x]
+  needs: [a1, {job: a2, artifacts: false}]
+dep-one:
+  stage: b
+  script: [x]
+  dependencies: [a2]
+dep-none:
+  stage: b
+  script: [x]
+  dependencies: []
+all:
+  stage: b
+  script: [x]
+`)
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		upload(t, srv.URL, j, "zip-"+j["job_info"].(map[string]any)["name"].(string))
+		report(t, srv.URL, j, "success")
+	}
+	want := map[string][]string{"needs-one": {"a1"}, "dep-one": {"a2"}, "dep-none": {}, "all": {"a1", "a2"}}
+	for range want {
+		j := poll(t, srv.URL, "glrt-a")
+		name := j["job_info"].(map[string]any)["name"].(string)
+		got := []string{}
+		for _, d := range j["dependencies"].([]any) {
+			got = append(got, d.(map[string]any)["name"].(string))
+		}
+		slices.Sort(got)
+		if !reflect.DeepEqual(got, want[name]) {
+			t.Errorf("%s gets %v, want %v", name, got, want[name])
+		}
 	}
 }
 
