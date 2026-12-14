@@ -129,7 +129,7 @@ func (s *Server) jobPayload(r *http.Request, ref *jobRef) map[string]any {
 		"variables":   list,
 		"steps":       steps(j.Config),
 		"services":    []any{},
-		"cache":       []any{},
+		"cache":       cachePayload(j.Config["cache"], vars),
 		"credentials": []any{},
 		"features":    map[string]any{},
 	}
@@ -147,6 +147,47 @@ func (s *Server) jobPayload(r *http.Request, ref *jobRef) map[string]any {
 		out["artifacts"] = []any{a}
 	}
 	out["dependencies"] = s.dependencies(ref)
+	return out
+}
+
+// cachePayload turns cache: (one block or a list) into the runner's entries. key: is expanded with
+// the job's variables; key:files is not hashed, so a key without a plain string is "default"
+// (with its prefix, if any).
+func cachePayload(v any, vars map[string]string) []any {
+	var blocks []any
+	switch c := v.(type) {
+	case map[string]any:
+		blocks = []any{c}
+	case []any:
+		blocks = c
+	}
+	out := []any{}
+	for _, b := range blocks {
+		c, _ := b.(map[string]any)
+		key, prefix := "default", ""
+		switch k := c["key"].(type) {
+		case string:
+			key = k
+		case map[string]any:
+			prefix, _ = k["prefix"].(string)
+			if prefix != "" {
+				key = prefix + "-default"
+			}
+		}
+		policy, when := "pull-push", "on_success"
+		if p, ok := c["policy"].(string); ok {
+			policy = p
+		}
+		if w, ok := c["when"].(string); ok {
+			when = w
+		}
+		untracked, _ := c["untracked"].(bool)
+		paths := []any{}
+		if ps, ok := c["paths"].([]any); ok {
+			paths = ps
+		}
+		out = append(out, map[string]any{"key": ci.Resolve(vars, map[string]string{"": key})[""], "paths": paths, "policy": policy, "when": when, "untracked": untracked})
+	}
 	return out
 }
 
@@ -189,6 +230,7 @@ func (s *Server) dependencies(ref *jobRef) []map[string]any {
 	j, pl := ref.job, ref.pipeline
 	var from []*PipelineJob
 	idx := slices.Index(pl.Stages, j.Stage)
+	noArtifacts := ci.NoArtifacts(j.Config["needs"])
 	for _, o := range pl.Jobs {
 		var want bool
 		switch deps := j.Config["dependencies"].(type) {
@@ -196,7 +238,7 @@ func (s *Server) dependencies(ref *jobRef) []map[string]any {
 			want = slices.Contains(lines(deps), o.Name)
 		default:
 			if len(j.Needs) > 0 {
-				want = slices.Contains(j.Needs, o.Name)
+				want = slices.Contains(j.Needs, o.Name) && !noArtifacts[o.Name]
 			} else {
 				want = slices.Index(pl.Stages, o.Stage) < idx
 			}

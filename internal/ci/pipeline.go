@@ -318,6 +318,20 @@ func needsOf(v any) (out []string, optional map[string]bool) {
 	return out, optional
 }
 
+// NoArtifacts names the jobs a needs: list takes no artifacts from (needs:artifacts: false).
+func NoArtifacts(needs any) map[string]bool {
+	out := map[string]bool{}
+	items, _ := needs.([]any)
+	for _, it := range items {
+		if n, ok := it.(map[string]any); ok && n["artifacts"] == false {
+			if job, ok := n["job"].(string); ok {
+				out[job] = true
+			}
+		}
+	}
+	return out
+}
+
 func allowFailure(v any, when string) bool {
 	switch a := v.(type) {
 	case bool:
