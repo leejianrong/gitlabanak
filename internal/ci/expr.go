@@ -132,6 +132,10 @@ func (p *parser) operand() (operand, error) {
 	switch c := p.src[p.pos]; {
 	case c == '$':
 		start := p.pos + 1
+		braced := start < len(p.src) && p.src[start] == '{'
+		if braced {
+			start++
+		}
 		end := start
 		for end < len(p.src) && (p.src[end] == '_' || p.src[end] >= '0' && p.src[end] <= '9' || p.src[end]|0x20 >= 'a' && p.src[end]|0x20 <= 'z') {
 			end++
@@ -141,6 +145,12 @@ func (p *parser) operand() (operand, error) {
 		}
 		name := p.src[start:end]
 		p.pos = end
+		if braced {
+			if p.pos >= len(p.src) || p.src[p.pos] != '}' {
+				return operand{}, fmt.Errorf("missing }")
+			}
+			p.pos++
+		}
 		return operand{value: func(v map[string]string) (string, bool) { s, ok := v[name]; return s, ok }}, nil
 	case c == '"' || c == '\'':
 		end := strings.IndexByte(p.src[p.pos+1:], c)

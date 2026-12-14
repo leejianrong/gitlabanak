@@ -23,14 +23,16 @@ type Job struct {
 // Plan is the pipeline a file would create for one ref. Errors is non-empty when the file is
 // invalid or no job can run as written; Jobs are in stage order, then file order.
 type Plan struct {
-	Errors    []string
-	Stages    []string
-	Jobs      []Job
-	Variables map[string]string // variables: from the file, before predefined ones are added
+	Errors []string
+	Stages []string
+	Jobs   []Job
+	Skip   bool   // workflow:rules say no pipeline for this ref
+	Name   string // workflow:name with its variables expanded
 }
 
 // BuildPlan expands content into jobs. vars are the predefined variables used by rules:if, only
-// and except; variables: from the file are added underneath them.
+// and except; variables: from the file are added underneath them. Each job's Config["variables"]
+// holds the global variables with the job's own on top.
 func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
 	l := parse(content, local)
 	if len(l.res.Errors) > 0 {
@@ -42,24 +44,48 @@ func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
 	}
 	all := append(append([]string{".pre"}, stages...), ".post")
 
-	env := map[string]string{}
+	var global any
 	if l.vars != nil {
-		for i := 0; i+1 < len(l.vars.Content); i += 2 {
-			v := l.vars.Content[i+1]
-			if v.Kind == yaml.MappingNode {
-				if inner := value(v, "value"); inner != nil {
-					v = inner
+		_ = l.vars.Decode(&global)
+	}
+	fileVars := VarsOf(global)
+
+	var flow struct {
+		Name  string
+		Rules []map[string]any
+	}
+	if l.flow != nil {
+		_ = l.flow.Decode(&flow)
+	}
+	if len(flow.Rules) > 0 {
+		env := Resolve(nil, fileVars)
+		for k, v := range vars {
+			env[k] = v
+		}
+		chosen := -1
+		for i, r := range flow.Rules {
+			if cond, ok := r["if"].(string); ok {
+				if e, err := Compile(cond); err != nil || !e(env) {
+					continue
 				}
 			}
-			env[l.vars.Content[i].Value] = v.Value
+			chosen = i
+			break
+		}
+		if chosen < 0 || flow.Rules[chosen]["when"] == "never" {
+			return Plan{Skip: true, Stages: all}
+		}
+		for k, v := range VarsOf(flow.Rules[chosen]["variables"]) {
+			fileVars[k] = v
 		}
 	}
-	fileVars := map[string]string{}
-	for k, v := range env {
-		fileVars[k] = v
-	}
-	for k, v := range vars {
-		env[k] = v
+	plan := Plan{}
+	if flow.Name != "" {
+		env := Resolve(nil, fileVars)
+		for k, v := range vars {
+			env[k] = v
+		}
+		plan.Name = strings.TrimSpace(Resolve(env, map[string]string{"": flow.Name})[""])
 	}
 
 	byName := map[string]*yaml.Node{}
@@ -80,8 +106,7 @@ func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
 		}
 	}
 
-	var plan Plan
-	plan.Stages, plan.Variables = all, fileVars
+	plan.Stages = all
 	for _, j := range l.jobs {
 		if strings.HasPrefix(j.name, ".") {
 			continue
@@ -91,6 +116,21 @@ func BuildPlan(content string, local LocalFile, vars map[string]string) Plan {
 			if _, set := cfg[k]; !set && defaultable[k] {
 				cfg[k] = v
 			}
+		}
+		jobVars := map[string]any{}
+		for k, v := range fileVars {
+			jobVars[k] = v
+		}
+		own, _ := cfg["variables"].(map[string]any)
+		for k, v := range own {
+			jobVars[k] = v
+		}
+		if len(jobVars) > 0 {
+			cfg["variables"] = jobVars
+		}
+		env := Resolve(nil, VarsOf(jobVars))
+		for k, v := range vars {
+			env[k] = v
 		}
 		include, when, err := decide(cfg, env)
 		if err != nil {
@@ -259,4 +299,74 @@ func allowFailure(v any, when string) bool {
 		return a["exit_codes"] != nil
 	}
 	return when == "manual"
+}
+
+// VarsOf reads a variables: block: plain values, or {value: ...} entries.
+func VarsOf(block any) map[string]string {
+	out := map[string]string{}
+	m, _ := block.(map[string]any)
+	for k, v := range m {
+		if mv, ok := v.(map[string]any); ok {
+			v = mv["value"]
+		}
+		out[k] = fmt.Sprint(v)
+	}
+	return out
+}
+
+// Resolve returns preset plus layer with $VAR, ${VAR} and $$ expanded in layer's values. Names that
+// are not set expand to empty, as on GitLab. preset values are used as they are.
+func Resolve(preset, layer map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range preset {
+		out[k] = v
+	}
+	with := func(seen map[string]bool, name string) map[string]bool {
+		n := map[string]bool{name: true}
+		for k := range seen {
+			n[k] = true
+		}
+		return n
+	}
+	var expand func(s string, seen map[string]bool) string
+	expand = func(s string, seen map[string]bool) string {
+		var b strings.Builder
+		for i := 0; i < len(s); i++ {
+			if s[i] != '$' || i+1 == len(s) {
+				b.WriteByte(s[i])
+				continue
+			}
+			name, end := "", i+1
+			switch c := s[i+1]; {
+			case c == '$':
+				b.WriteByte('$')
+				i++
+				continue
+			case c == '{':
+				if e := strings.IndexByte(s[i:], '}'); e > 0 {
+					name, end = s[i+2:i+e], i+e
+				}
+			case c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9':
+				for end < len(s) && (s[end] == '_' || s[end] >= 'A' && s[end] <= 'Z' || s[end] >= 'a' && s[end] <= 'z' || s[end] >= '0' && s[end] <= '9') {
+					end++
+				}
+				name, end = s[i+1:end], end-1
+			}
+			if name == "" {
+				b.WriteByte('$')
+				continue
+			}
+			i = end
+			if raw, ok := layer[name]; ok && !seen[name] {
+				b.WriteString(expand(raw, with(seen, name)))
+			} else if v, ok := preset[name]; ok {
+				b.WriteString(v)
+			}
+		}
+		return b.String()
+	}
+	for k, v := range layer {
+		out[k] = expand(v, map[string]bool{k: true})
+	}
+	return out
 }

@@ -52,7 +52,7 @@ func TestRequestLogDropsTheOldestWhenFull(t *testing.T) {
 func TestUnknownRoutesReturn501AndAreRecorded(t *testing.T) {
 	srv, _ := fileServer(t)
 	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v4/projects/100/merge_requests"},
+		{http.MethodGet, "/api/v4/projects/100/issues"},
 		{http.MethodPatch, "/api/v4/projects/100"},
 	} {
 		code, body := do(t, c.method, srv.URL+c.path, auth, "")
@@ -61,7 +61,7 @@ func TestUnknownRoutesReturn501AndAreRecorded(t *testing.T) {
 		}
 	}
 	log := requests(t, srv.URL)
-	if len(log) != 2 || log[0]["path"] != "/api/v4/projects/100/merge_requests" {
+	if len(log) != 2 || log[0]["path"] != "/api/v4/projects/100/issues" {
 		t.Fatalf("unknown routes not recorded: %v", log)
 	}
 }

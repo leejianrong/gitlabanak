@@ -55,6 +55,35 @@ func (s *Server) savePipelines(p *Project) {
 	s.writeState(s.stateFile("pipelines", strconv.Itoa(p.ID)+".yaml"), data, false)
 }
 
+// saveMRs writes a project's merge requests.
+func (s *Server) saveMRs(p *Project) {
+	if s.cfg.StateDir == "" {
+		return
+	}
+	p.mrs.mu.Lock()
+	data, err := yaml.Marshal(p.mrs.list)
+	p.mrs.mu.Unlock()
+	if err != nil {
+		slog.Error("encoding merge requests", "project", p.ID, "error", err)
+		return
+	}
+	s.writeState(s.stateFile("merge_requests", strconv.Itoa(p.ID)+".yaml"), data, false)
+}
+
+func (s *Server) restoreMRs(p *Project) error {
+	data, err := os.ReadFile(s.stateFile("merge_requests", strconv.Itoa(p.ID)+".yaml"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		err = yaml.Unmarshal(data, &p.mrs.list)
+	}
+	for _, mr := range p.mrs.list {
+		s.mrIDs.Store(max(s.mrIDs.Load(), int64(mr.ID)))
+	}
+	return err
+}
+
 func (s *Server) jobFile(id int, kind string) string {
 	return s.stateFile("jobs", strconv.Itoa(id)+"."+kind)
 }
@@ -68,6 +97,9 @@ func (s *Server) restore() error {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 	for _, p := range s.projects {
+		if err := s.restoreMRs(p); err != nil {
+			return err
+		}
 		data, err := os.ReadFile(s.stateFile("pipelines", strconv.Itoa(p.ID)+".yaml"))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

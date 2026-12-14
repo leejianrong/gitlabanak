@@ -50,6 +50,7 @@ type linter struct {
 	seen  map[string]bool       // top-level keys already taken, so the including file wins
 	deflt *yaml.Node            // the default: block
 	vars  *yaml.Node            // the top-level variables: block
+	flow  *yaml.Node            // the workflow: block
 	globs map[string]*yaml.Node // top-level image, services, before_script, after_script, cache: defaults in all but name
 }
 
@@ -125,6 +126,8 @@ func (l *linter) load(m *yaml.Node, stack []string, depth int) {
 				l.deflt = v
 			case "variables":
 				l.vars = v
+			case "workflow":
+				l.flow = v
 			case "image", "services", "before_script", "after_script", "cache":
 				if l.globs == nil {
 					l.globs = map[string]*yaml.Node{}
@@ -220,6 +223,45 @@ func (l *linter) check() {
 	for _, j := range l.jobs {
 		l.checkJob(j, byName, allStages)
 	}
+	if l.flow != nil {
+		l.checkWorkflow()
+	}
+}
+
+func (l *linter) checkWorkflow() {
+	if l.flow.Kind != yaml.MappingNode {
+		l.errorf("workflow config should be a hash")
+		return
+	}
+	if bad := unknownKeys(l.flow, "rules", "name", "auto_cancel"); len(bad) > 0 {
+		l.errorf("workflow config contains unknown keys: %s", strings.Join(bad, ", "))
+	}
+	rules := value(l.flow, "rules")
+	if rules == nil {
+		return
+	}
+	for _, r := range rules.Content {
+		if r.Kind != yaml.MappingNode {
+			continue
+		}
+		if bad := unknownKeys(r, "if", "when", "variables", "changes", "exists", "auto_cancel"); len(bad) > 0 {
+			l.errorf("workflow:rules:rule config contains unknown keys: %s", strings.Join(bad, ", "))
+		}
+		if cond := value(r, "if"); cond != nil {
+			if _, err := Compile(cond.Value); err != nil {
+				l.errorf("workflow:rules:rule if invalid expression syntax")
+			}
+		}
+	}
+}
+
+func unknownKeys(n *yaml.Node, known ...string) (bad []string) {
+	for _, k := range mapKeys(n) {
+		if !slices.Contains(known, k) {
+			bad = append(bad, k)
+		}
+	}
+	return bad
 }
 
 func (l *linter) checkJob(j job, byName map[string]*yaml.Node, stages []string) {

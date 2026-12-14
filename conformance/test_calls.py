@@ -93,6 +93,15 @@ def test_pipelines_and_jobs(project, default_branch, uid, cleanup):
     assert created.sha == sha and created.id != pipeline.id
 
 
+def test_current_user_and_user_lookup(base, token):
+    import gitlab
+
+    gl = gitlab.Gitlab(base, private_token=token)
+    gl.auth()
+    assert gl.user.username
+    assert [u.id for u in gl.users.list(username=gl.user.username)] == [gl.user.id]
+
+
 def test_projects_list_and_get_by_path(base, token, project, pid):
     import gitlab
 
@@ -118,3 +127,21 @@ def test_tags_create_get_list_delete(project, default_branch, uid, cleanup):
     with pytest.raises(exceptions.GitlabGetError) as err:
         project.tags.get(name)
     assert err.value.response_code == 404
+
+
+def test_merge_requests_create_get_list_update(project, default_branch, uid, cleanup):
+    branch = f"mr-{uid}"
+    project.branches.create({"branch": branch, "ref": default_branch})
+    project.files.create({"file_path": f"conformance/{uid}.txt", "branch": branch, "content": "x\n", "commit_message": f"mr {uid}"})
+    mr = project.mergerequests.create({"source_branch": branch, "target_branch": default_branch, "title": f"MR {uid}"})
+    cleanup.append(lambda p: p.mergerequests.get(mr.iid).save(state_event="close"))
+    assert mr.state == "opened" and mr.source_branch == branch and mr.target_branch == default_branch
+    assert project.mergerequests.get(mr.iid).title == f"MR {uid}"
+    assert mr.iid in [m.iid for m in project.mergerequests.list(state="opened", target_branch=default_branch, get_all=True)]
+    mr.title = f"Renamed {uid}"
+    mr.save()
+    assert project.mergerequests.get(mr.iid).title == f"Renamed {uid}"
+    assert len(mr.commits()) == 1
+    with pytest.raises(exceptions.GitlabCreateError) as err:
+        project.mergerequests.create({"source_branch": f"nope-{uid}", "target_branch": default_branch, "title": "x"})
+    assert err.value.response_code == 400
