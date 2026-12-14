@@ -111,7 +111,7 @@ func TestIncludeProjectFilesAppearInThePlanAndTheirErrorsAreLintErrors(t *testin
 	if res := ci.Lint("include:\n  - remote: https://example.com/x.yml\n  - project: shared/ci\n    file: b.yml\njob:\n  script: [x]\n", nil, opt); !res.Valid || len(res.Warnings) != 1 {
 		t.Errorf("remote stays a warning: %+v", res)
 	}
-	if res := ci.Lint("include:\n  - project: shared/ci\n    file: b.yml\n", nil); !res.Valid || len(res.Warnings) != 1 {
+	if res := ci.Lint("include:\n  - project: shared/ci\n    file: b.yml\njob:\n  script: [x]\n", nil); !res.Valid || len(res.Warnings) != 1 {
 		t.Errorf("without a resolver the include is skipped with a warning: %+v", res)
 	}
 }
