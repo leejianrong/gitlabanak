@@ -180,6 +180,7 @@ func (s *Server) dependencies(ref *jobRef) []map[string]any {
 	j, pl := ref.job, ref.pipeline
 	var from []*PipelineJob
 	idx := slices.Index(pl.Stages, j.Stage)
+	noArtifacts := ci.NoArtifacts(j.Config["needs"])
 	for _, o := range pl.Jobs {
 		var want bool
 		switch deps := j.Config["dependencies"].(type) {
@@ -187,7 +188,7 @@ func (s *Server) dependencies(ref *jobRef) []map[string]any {
 			want = slices.Contains(lines(deps), o.Name)
 		default:
 			if len(j.Needs) > 0 {
-				want = slices.Contains(j.Needs, o.Name)
+				want = slices.Contains(j.Needs, o.Name) && !noArtifacts[o.Name]
 			} else {
 				want = slices.Index(pl.Stages, o.Stage) < idx
 			}
