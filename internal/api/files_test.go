@@ -13,10 +13,21 @@ var auth = map[string]string{"PRIVATE-TOKEN": token}
 // so tests can commit directly. After an admin reset the returned store is stale.
 func fileServer(t *testing.T) (*httptest.Server, *gitstore.Store) {
 	t.Helper()
+	return fileServerWith(t, "")
+}
+
+func templateServer(t *testing.T, templatesDir string) (*httptest.Server, *gitstore.Store) {
+	t.Helper()
+	return fileServerWith(t, templatesDir)
+}
+
+func fileServerWith(t *testing.T, templatesDir string) (*httptest.Server, *gitstore.Store) {
+	t.Helper()
 	var st *gitstore.Store
 	h, err := New(Config{
-		Token:   token,
-		Default: ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		TemplatesDir: templatesDir,
+		Token:        token,
+		Default:      ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
 		NewStore: func(_ int, branch string) (*gitstore.Store, error) {
 			var err error
 			st, err = gitstore.New(branch)
