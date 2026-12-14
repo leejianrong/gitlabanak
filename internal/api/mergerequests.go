@@ -155,6 +155,16 @@ func (s *Server) updateMR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.mrs.mu.Lock()
+	switch in["state_event"] {
+	case "close":
+		if mr.State == "opened" {
+			mr.State = "closed"
+		}
+	case "reopen":
+		if mr.State == "closed" {
+			mr.State = "opened"
+		}
+	}
 	for k, dst := range map[string]*string{"title": &mr.Title, "description": &mr.Description, "target_branch": &mr.TargetBranch} {
 		if v, ok := in[k]; ok && v != "" || ok && k == "description" {
 			*dst = v
@@ -190,6 +200,50 @@ func (s *Server) listMRs(w http.ResponseWriter, r *http.Request) {
 		out = append(out, s.mrJSON(r, p, v))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// mergeMR serves PUT .../merge: a merge commit on the target, then state merged.
+func (s *Server) mergeMR(w http.ResponseWriter, r *http.Request) {
+	p, mr := s.mr(w, r)
+	if mr == nil {
+		return
+	}
+	var in map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	merged, fail := s.merge(p, mr, in)
+	if fail != nil {
+		fail.Write(w)
+		return
+	}
+	s.saveMRs(p)
+	writeJSON(w, http.StatusOK, s.mrJSON(r, p, merged))
+}
+
+func (s *Server) merge(p *Project, mr *MergeRequest, in map[string]any) (MergeRequest, *errs.Err) {
+	p.mrs.mu.Lock()
+	defer p.mrs.mu.Unlock()
+	if mr.State != "opened" {
+		return MergeRequest{}, &errs.Err{Status: http.StatusMethodNotAllowed, Key: "message", Text: "405 Method Not Allowed"}
+	}
+	if want, _ := in["sha"].(string); want != "" {
+		if b, err := p.Store.Branch(mr.SourceBranch); err != nil || b.CommitID != want {
+			return MergeRequest{}, &errs.Err{Status: http.StatusConflict, Key: "message", Text: "SHA does not match HEAD of source branch"}
+		}
+	}
+	msg, _ := in["merge_commit_message"].(string)
+	if msg == "" {
+		msg = fmt.Sprintf("Merge branch '%s' into '%s'\n\n%s\n\nSee merge request %s!%d", mr.SourceBranch, mr.TargetBranch, mr.Title, p.Path, mr.IID)
+	}
+	id, err := p.Store.Merge(mr.TargetBranch, mr.SourceBranch, msg)
+	switch {
+	case errors.Is(err, gitstore.ErrConflict), errors.Is(err, gitstore.ErrNothingToMerge), errors.Is(err, gitstore.ErrBranchNotFound):
+		return MergeRequest{}, &errs.Err{Status: http.StatusNotAcceptable, Key: "message", Text: "Branch cannot be merged"}
+	case err != nil:
+		e := errs.Internal(err.Error())
+		return MergeRequest{}, &e
+	}
+	mr.State, mr.MergeCommitSHA, mr.UpdatedAt = "merged", id, s.now()
+	return *mr, nil
 }
 
 // mrCommits lists the commits on the source branch that the target does not have, newest first.

@@ -145,3 +145,23 @@ def test_merge_requests_create_get_list_update(project, default_branch, uid, cle
     with pytest.raises(exceptions.GitlabCreateError) as err:
         project.mergerequests.create({"source_branch": f"nope-{uid}", "target_branch": default_branch, "title": "x"})
     assert err.value.response_code == 400
+
+
+def test_merge_requests_close_reopen_and_merge(project, default_branch, uid, cleanup):
+    branch = f"mrm-{uid}"
+    project.branches.create({"branch": branch, "ref": default_branch})
+    path = f"conformance/{uid}-merged.txt"
+    project.files.create({"file_path": path, "branch": branch, "content": "x\n", "commit_message": f"mrm {uid}"})
+    cleanup.append(lambda p: p.files.delete(path, default_branch, "cleanup"))
+    mr = project.mergerequests.create({"source_branch": branch, "target_branch": default_branch, "title": f"MRM {uid}"})
+    mr.state_event = "close"
+    mr.save()
+    assert project.mergerequests.get(mr.iid).state == "closed"
+    mr.state_event = "reopen"
+    mr.save()
+    mr.merge()
+    merged = project.mergerequests.get(mr.iid)
+    assert merged.state == "merged" and merged.merge_commit_sha
+    assert project.files.get(path, ref=default_branch).file_path == path
+    with pytest.raises(exceptions.GitlabMRClosedError):
+        merged.merge()

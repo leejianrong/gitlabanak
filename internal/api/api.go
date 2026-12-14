@@ -126,6 +126,7 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /api/v4/projects/{id}/merge_requests", s.createMR)
 	mux.HandleFunc("GET /api/v4/projects/{id}/merge_requests/{iid}", s.getMR)
 	mux.HandleFunc("PUT /api/v4/projects/{id}/merge_requests/{iid}", s.updateMR)
+	mux.HandleFunc("PUT /api/v4/projects/{id}/merge_requests/{iid}/merge", s.mergeMR)
 	mux.HandleFunc("GET /api/v4/projects/{id}/merge_requests/{iid}/commits", s.mrCommits)
 	mux.HandleFunc("GET /api/v4/projects/{id}/pipelines", s.listPipelines)
 	mux.HandleFunc("GET /api/v4/projects/{id}/pipelines/{pid}", s.getPipeline)

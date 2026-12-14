@@ -2,7 +2,10 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/leejianrong/gitlabanak/internal/gitstore"
 )
 
 func mrServer(t *testing.T) (base string, mrs string) {
@@ -95,5 +98,62 @@ func TestMergeRequestsSurviveARestart(t *testing.T) {
 	}
 	if code, next := do(t, http.MethodPost, srv2.URL+"/api/v4/projects/100/merge_requests", auth, `{"source_branch":"main","target_branch":"feat","title":"two"}`); code != 201 || next["iid"] != float64(2) || next["id"] == mr["id"] {
 		t.Errorf("ids after restart: %d %v", code, next)
+	}
+}
+
+func TestMergeCloseAndReopenAMergeRequest(t *testing.T) {
+	base, mrs := mrServer(t)
+	do(t, http.MethodPost, mrs, auth, `{"source_branch":"feat","target_branch":"main","title":"Add f"}`)
+
+	code, out := do(t, http.MethodPut, mrs+"/1", auth, `{"state_event":"close"}`)
+	if code != 200 || out["state"] != "closed" {
+		t.Fatalf("close: %d %v", code, out)
+	}
+	if code, out := do(t, http.MethodPut, mrs+"/1/merge", auth, ""); code != 405 || out["message"] != "405 Method Not Allowed" {
+		t.Errorf("merging a closed MR: %d %v", code, out)
+	}
+	if code, out := do(t, http.MethodPut, mrs+"/1", auth, `{"state_event":"reopen"}`); code != 200 || out["state"] != "opened" {
+		t.Fatalf("reopen: %d %v", code, out)
+	}
+	if code, out := do(t, http.MethodPut, mrs+"/1/merge", auth, `{"sha":"`+strings.Repeat("0", 40)+`"}`); code != 409 || out["message"] != "SHA does not match HEAD of source branch" {
+		t.Errorf("wrong sha: %d %v", code, out)
+	}
+	code, out = do(t, http.MethodPut, mrs+"/1/merge", auth, "")
+	if code != 200 || out["state"] != "merged" || out["merge_commit_sha"] == nil {
+		t.Fatalf("merge: %d %v", code, out)
+	}
+	_, main := get(t, base+"/api/v4/projects/100/repository/branches/main", auth)
+	if main["commit"].(map[string]any)["id"] != out["merge_commit_sha"] {
+		t.Errorf("main did not move to the merge commit: %v", main)
+	}
+	if code, f := get(t, base+"/api/v4/projects/100/repository/files/f2?ref=main", auth); code != 200 || f["file_name"] != "f2" {
+		t.Errorf("merged file: %d %v", code, f)
+	}
+	if code, out := do(t, http.MethodPut, mrs+"/1/merge", auth, ""); code != 405 {
+		t.Errorf("merging twice: %d %v", code, out)
+	}
+	if _, merged := list(t, mrs+"?state=merged"); len(merged) != 1 {
+		t.Errorf("merged list: %v", merged)
+	}
+}
+
+func TestMergeRequestWithConflictsIsNotAcceptable(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", "f", "base")
+	if _, err := st.CreateBranch("feat", "main"); err != nil {
+		t.Fatal(err)
+	}
+	for branch, content := range map[string]string{"feat": "theirs", "main": "ours"} {
+		if _, err := st.Commit(branch, gitstore.Change{Op: gitstore.Update, Path: "f", Content: []byte(content), Message: "edit"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mrs := srv.URL + "/api/v4/projects/100/merge_requests"
+	do(t, http.MethodPost, mrs, auth, `{"source_branch":"feat","target_branch":"main","title":"x"}`)
+	if code, out := do(t, http.MethodPut, mrs+"/1/merge", auth, ""); code != 406 || out["message"] != "Branch cannot be merged" {
+		t.Errorf("conflict: %d %v", code, out)
+	}
+	if _, got := get(t, mrs+"/1", auth); got["state"] != "opened" {
+		t.Errorf("state after a refused merge: %v", got["state"])
 	}
 }
