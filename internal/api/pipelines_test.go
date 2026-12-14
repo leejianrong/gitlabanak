@@ -220,3 +220,41 @@ func TestStateShowsPipelinesAndResetClearsThem(t *testing.T) {
 		t.Fatalf("reset left pipelines: %v", got)
 	}
 }
+
+func TestRulesOnTagAndSourceAndTheRunnerSeesTheSameVariables(t *testing.T) {
+	needGit(t)
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `branch-only:
+  script: [x]
+  rules:
+    - if: '$CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+release:
+  script: [x]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+$/'
+`)
+	url := strings.Replace(srv.URL, "http://", "http://x:"+token+"@", 1) + "/group/project.git"
+	dir := t.TempDir()
+	mustGit(t, dir, "clone", "-q", url, "c")
+	mustGit(t, dir+"/c", "tag", "v1")
+	mustGit(t, dir+"/c", "push", "-q", "origin", "v1")
+
+	if names, _ := jobNames(t, srv.URL, pipelineList(t, srv.URL, "?ref=main")[0]["id"]); !reflect.DeepEqual(names, []string{"test/branch-only"}) {
+		t.Errorf("branch jobs %v", names)
+	}
+	tag := pipelineList(t, srv.URL, "?ref=v1")
+	if len(tag) != 1 || tag[0]["source"] != "push" {
+		t.Fatalf("tag pipelines: %v", tag)
+	}
+	if names, _ := jobNames(t, srv.URL, tag[0]["id"]); !reflect.DeepEqual(names, []string{"test/release"}) {
+		t.Errorf("tag jobs %v", names)
+	}
+}
+
+func TestRefSlugFollowsGitLabsRules(t *testing.T) {
+	for ref, want := range map[string]string{"main": "main", "Feature/Add_X.1": "feature-add-x-1", "-a--b-": "a--b", strings.Repeat("x", 70): strings.Repeat("x", 63)} {
+		if got := refSlug(ref); got != want {
+			t.Errorf("refSlug(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}

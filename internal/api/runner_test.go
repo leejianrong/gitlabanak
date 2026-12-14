@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -298,7 +299,8 @@ func TestJobPayloadHasWhatTheRunnerNeeds(t *testing.T) {
 		m := v.(map[string]any)
 		vars[m["key"].(string)] = m["value"].(string)
 	}
-	for k, want := range map[string]string{"FILE_VAR": "from-file", "JOB_VAR": "from-job", "SHARED": "job", "REF": "job-|", "CI_COMMIT_BRANCH": "main", "CI_JOB_NAME": "build", "CI_PROJECT_ID": "100", "CI_PIPELINE_ID": "1"} {
+	for k, want := range map[string]string{"FILE_VAR": "from-file", "JOB_VAR": "from-job", "SHARED": "job", "REF": "job-|", "CI_COMMIT_BRANCH": "main", "CI_JOB_NAME": "build", "CI_PROJECT_ID": "100", "CI_PIPELINE_ID": "1",
+		"CI_COMMIT_REF_SLUG": "main", "CI_PROJECT_NAMESPACE": "group", "CI_COMMIT_BEFORE_SHA": strings.Repeat("0", 40)} {
 		if vars[k] != want {
 			t.Errorf("%s = %q, want %q", k, vars[k], want)
 		}
