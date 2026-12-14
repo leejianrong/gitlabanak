@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -370,6 +371,94 @@ func TestDeriveStatus(t *testing.T) {
 	}
 }
 
+func TestCachePayloadHasWhatTheRunnerNeeds(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `cache:
+  key: global-$CI_COMMIT_REF_SLUG
+  paths: [vendor/]
+one:
+  script: [x]
+two:
+  script: [x]
+  cache:
+    - key: {prefix: deps, files: [go.sum]}
+      paths: [.cache/, node_modules/]
+      policy: pull
+      when: always
+      untracked: true
+    - paths: [other/]
+`)
+	got := map[string][]any{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		got[j["job_info"].(map[string]any)["name"].(string)] = j["cache"].([]any)
+	}
+	if one := got["one"]; len(one) != 1 || !reflect.DeepEqual(one[0], map[string]any{
+		"key": "global-main", "paths": []any{"vendor/"}, "policy": "pull-push", "when": "on_success", "untracked": false}) {
+		t.Errorf("one: %v", got["one"])
+	}
+	two := got["two"]
+	if len(two) != 2 || !reflect.DeepEqual(two[0], map[string]any{
+		"key": "deps-default", "paths": []any{".cache/", "node_modules/"}, "policy": "pull", "when": "always", "untracked": true}) ||
+		two[1].(map[string]any)["key"] != "default" {
+		t.Errorf("two: %v", two)
+	}
+}
+
+func TestNeedsArtifactsFalseAndDependenciesChooseWhichArtifactsAJobGets(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `stages: [a, b]
+a1: {stage: a, script: [x]}
+a2: {stage: a, script: [x]}
+needs-one:
+  stage: b
+  script: [x]
+  needs: [a1, {job: a2, artifacts: false}]
+dep-one:
+  stage: b
+  script: [x]
+  dependencies: [a2]
+dep-none:
+  stage: b
+  script: [x]
+  dependencies: []
+all:
+  stage: b
+  script: [x]
+`)
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		upload(t, srv.URL, j, "zip-"+j["job_info"].(map[string]any)["name"].(string))
+		report(t, srv.URL, j, "success")
+	}
+	want := map[string][]string{"needs-one": {"a1"}, "dep-one": {"a2"}, "dep-none": {}, "all": {"a1", "a2"}}
+	for range want {
+		j := poll(t, srv.URL, "glrt-a")
+		name := j["job_info"].(map[string]any)["name"].(string)
+		got := []string{}
+		for _, d := range j["dependencies"].([]any) {
+			got = append(got, d.(map[string]any)["name"].(string))
+		}
+		slices.Sort(got)
+		if !reflect.DeepEqual(got, want[name]) {
+			t.Errorf("%s gets %v, want %v", name, got, want[name])
+		}
+	}
+}
+
+func TestGitDepthComesFromTheGitDepthVariable(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "variables: {GIT_DEPTH: \"7\"}\nfull:\n  variables: {GIT_DEPTH: \"0\"}\n  script: [x]\nshallow:\n  script: [x]\n")
+	got := map[string]float64{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		got[j["job_info"].(map[string]any)["name"].(string)] = j["git_info"].(map[string]any)["depth"].(float64)
+	}
+	if !reflect.DeepEqual(got, map[string]float64{"full": 0, "shallow": 7}) {
+		t.Errorf("%v", got)
+	}
+}
+
 func TestServicesReachTheRunnerWithTheirAliases(t *testing.T) {
 	srv, st := fileServer(t)
 	commitFile(t, st, "main", ".gitlab-ci.yml", `services:
@@ -399,18 +488,5 @@ two:
 	}
 	if !reflect.DeepEqual(got["two"], want) {
 		t.Errorf("two: %v", got["two"])
-	}
-}
-
-func TestGitDepthComesFromTheGitDepthVariable(t *testing.T) {
-	srv, st := fileServer(t)
-	commitFile(t, st, "main", ".gitlab-ci.yml", "variables: {GIT_DEPTH: \"7\"}\nfull:\n  variables: {GIT_DEPTH: \"0\"}\n  script: [x]\nshallow:\n  script: [x]\n")
-	got := map[string]float64{}
-	for range 2 {
-		j := poll(t, srv.URL, "glrt-a")
-		got[j["job_info"].(map[string]any)["name"].(string)] = j["git_info"].(map[string]any)["depth"].(float64)
-	}
-	if !reflect.DeepEqual(got, map[string]float64{"full": 0, "shallow": 7}) {
-		t.Errorf("%v", got)
 	}
 }
