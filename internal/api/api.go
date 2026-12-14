@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,6 +91,7 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("GET /api/v4/projects", s.listProjects)
 	mux.HandleFunc("GET /api/v4/projects/{id}", s.getProject)
 	const files = "/api/v4/projects/{id}/repository/files/{path...}"
 	mux.HandleFunc("GET "+files, s.getFile)
@@ -132,21 +135,62 @@ func New(cfg Config) (http.Handler, error) {
 }
 
 func (s *Server) project(w http.ResponseWriter, r *http.Request) *Project {
-	id, err := strconv.Atoi(r.PathValue("id"))
-	s.mu.RLock()
-	p := s.projects[id]
-	s.mu.RUnlock()
-	if err != nil || p == nil {
+	p := s.lookup(r.PathValue("id"))
+	if p == nil {
 		errs.ProjectNotFound.Write(w)
 		return nil
 	}
 	return p
 }
 
+// lookup finds a project by numeric id or by its url-decoded path_with_namespace.
+func (s *Server) lookup(idOrPath string) *Project {
+	id, err := strconv.Atoi(idOrPath)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if err == nil {
+		return s.projects[id]
+	}
+	for _, p := range s.projects {
+		if p.Path == idOrPath {
+			return p
+		}
+	}
+	return nil
+}
+
+func projectJSON(p *Project) map[string]any {
+	ns, name := path.Split(p.Path)
+	ns = strings.TrimSuffix(ns, "/")
+	return map[string]any{
+		"id": p.ID, "name": name, "path": name, "path_with_namespace": p.Path, "name_with_namespace": strings.ReplaceAll(p.Path, "/", " / "),
+		"default_branch": p.DefaultBranch, "namespace": map[string]any{"name": ns, "path": ns, "full_path": ns},
+	}
+}
+
 func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	if p := s.project(w, r); p != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "default_branch": p.DefaultBranch, "path_with_namespace": p.Path})
+		writeJSON(w, http.StatusOK, projectJSON(p))
 	}
+}
+
+func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
+	search := strings.ToLower(r.URL.Query().Get("search"))
+	s.mu.RLock()
+	var match []*Project
+	for _, p := range s.projects {
+		if strings.Contains(strings.ToLower(p.Path), search) {
+			match = append(match, p)
+		}
+	}
+	s.mu.RUnlock()
+	slices.SortFunc(match, func(a, b *Project) int { return a.ID - b.ID })
+	from, to := paginate(w, r, len(match))
+	out := make([]map[string]any, 0, to-from)
+	for _, p := range match[from:to] {
+		out = append(out, projectJSON(p))
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {
