@@ -27,7 +27,7 @@ type Pipeline struct {
 	YamlErrors         string
 	CreatedAt          time.Time
 	Stages             []string
-	Vars               map[string]string // predefined variables plus variables: from the file
+	Vars               map[string]string // the predefined variables
 	Jobs               []*PipelineJob
 }
 
@@ -117,13 +117,7 @@ func (s *Server) predefined(p *Project, c gitstore.CommitDetail, ref string, tag
 // newPipeline turns a plan into a pipeline: failed with yaml_errors when the plan has errors.
 // created_at is the commit time, not the wall clock, so repeated runs give identical output.
 func (s *Server) newPipeline(p *Project, sha, ref string, tag bool, source string, at time.Time, plan ci.Plan, predefined map[string]string) *Pipeline {
-	pl := &Pipeline{ID: int(s.pipelineIDs.Add(1)), ProjectID: p.ID, SHA: sha, Ref: ref, Tag: tag, Source: source, Status: "pending", CreatedAt: at, Stages: plan.Stages, Vars: map[string]string{}}
-	for k, v := range plan.Variables {
-		pl.Vars[k] = v
-	}
-	for k, v := range predefined {
-		pl.Vars[k] = v
-	}
+	pl := &Pipeline{ID: int(s.pipelineIDs.Add(1)), ProjectID: p.ID, SHA: sha, Ref: ref, Tag: tag, Source: source, Status: "pending", CreatedAt: at, Stages: plan.Stages, Vars: predefined}
 	if len(plan.Errors) > 0 {
 		pl.Status, pl.YamlErrors = "failed", strings.Join(plan.Errors, "\n")
 		return pl

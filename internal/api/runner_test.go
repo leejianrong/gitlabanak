@@ -291,14 +291,14 @@ func TestArtifactsUploadedByOneJobAreDownloadableByTheNext(t *testing.T) {
 
 func TestJobPayloadHasWhatTheRunnerNeeds(t *testing.T) {
 	srv, st := fileServer(t)
-	commitFile(t, st, "main", ".gitlab-ci.yml", "variables: {FILE_VAR: from-file}\nimage: alpine\nbuild:\n  variables: {JOB_VAR: from-job}\n  before_script: [prep]\n  script: [one, two]\n  after_script: [bye]\n")
+	commitFile(t, st, "main", ".gitlab-ci.yml", "variables: {FILE_VAR: from-file, SHARED: global, REF: \"$SHARED-$NOPE|\"}\nimage: alpine\nbuild:\n  variables: {JOB_VAR: from-job, SHARED: job}\n  before_script: [prep]\n  script: [one, two]\n  after_script: [bye]\n")
 	job := poll(t, srv.URL, "glrt-a")
 	vars := map[string]string{}
 	for _, v := range job["variables"].([]any) {
 		m := v.(map[string]any)
 		vars[m["key"].(string)] = m["value"].(string)
 	}
-	for k, want := range map[string]string{"FILE_VAR": "from-file", "JOB_VAR": "from-job", "CI_COMMIT_BRANCH": "main", "CI_JOB_NAME": "build", "CI_PROJECT_ID": "100", "CI_PIPELINE_ID": "1"} {
+	for k, want := range map[string]string{"FILE_VAR": "from-file", "JOB_VAR": "from-job", "SHARED": "job", "REF": "job-|", "CI_COMMIT_BRANCH": "main", "CI_JOB_NAME": "build", "CI_PROJECT_ID": "100", "CI_PIPELINE_ID": "1"} {
 		if vars[k] != want {
 			t.Errorf("%s = %q, want %q", k, vars[k], want)
 		}
