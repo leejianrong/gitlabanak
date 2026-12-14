@@ -135,7 +135,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 		pipes := []pipe{}
 		for _, pl := range p.pipes.snapshot() {
 			x := pipe{ID: pl.ID, Ref: pl.Ref, SHA: pl.SHA, Status: pl.Status, YamlErrors: pl.YamlErrors, Jobs: []pjob{}}
-			for _, j := range pl.Jobs {
+			for _, j := range pl.live() {
 				x.Jobs = append(x.Jobs, pjob{j.Name, j.Stage, j.Status, append([]string{}, j.Needs...)})
 			}
 			pipes = append(pipes, x)
