@@ -25,6 +25,7 @@ var (
 	CommitNotFound   = Err{http.StatusNotFound, "message", "404 Commit Not Found"}
 	TreeNotFound     = Err{http.StatusNotFound, "message", "404 Tree Not Found"}
 	PipelineNotFound = Err{http.StatusNotFound, "message", "404 Not found"}
+	MRNotFound       = PipelineNotFound
 	BranchNotFound   = Err{http.StatusNotFound, "message", "404 Branch Not Found"}
 	BranchExists     = Err{http.StatusBadRequest, "message", "Branch already exists"}
 	InvalidBranch    = Err{http.StatusBadRequest, "message", "Branch name is invalid"}
