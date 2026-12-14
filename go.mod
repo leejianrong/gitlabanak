@@ -1,6 +1,6 @@
 module github.com/leejianrong/gitlabanak
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/go-git/go-billy/v5 v5.9.2
