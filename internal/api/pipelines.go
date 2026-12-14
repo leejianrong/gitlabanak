@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -105,6 +106,9 @@ func (s *Server) predefined(p *Project, c gitstore.CommitDetail, ref string, tag
 		"CI_COMMIT_TITLE": c.Title, "CI_COMMIT_MESSAGE": c.Message,
 		"CI_PROJECT_ID": strconv.Itoa(p.ID), "CI_PROJECT_PATH": p.Path, "CI_PROJECT_NAME": p.Path[strings.LastIndex(p.Path, "/")+1:],
 		"CI_DEFAULT_BRANCH": p.DefaultBranch, "CI_PIPELINE_SOURCE": source,
+		"CI_COMMIT_REF_SLUG": refSlug(ref), "CI_COMMIT_BEFORE_SHA": strings.Repeat("0", 40),
+		"CI_PROJECT_NAMESPACE": path.Dir(p.Path), "CI_COMMIT_TIMESTAMP": c.CommittedAt.UTC().Format(time.RFC3339),
+		"CI_COMMIT_AUTHOR": c.AuthorName + " <" + c.AuthorEmail + ">",
 	}
 	if tag {
 		v["CI_COMMIT_TAG"] = ref
@@ -332,4 +336,17 @@ func duration(j *PipelineJob) any {
 		return nil
 	}
 	return j.FinishedAt.Sub(j.StartedAt).Seconds()
+}
+
+// refSlug is CI_COMMIT_REF_SLUG: lowercased, anything outside a-z0-9 becomes "-", at most 63 characters, no edge dashes.
+func refSlug(ref string) string {
+	b := []byte(strings.ToLower(ref))
+	for i, c := range b {
+		if c < 'a' || c > 'z' {
+			if c < '0' || c > '9' {
+				b[i] = '-'
+			}
+		}
+	}
+	return strings.Trim(string(b[:min(len(b), 63)]), "-")
 }
