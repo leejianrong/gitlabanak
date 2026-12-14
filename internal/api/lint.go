@@ -22,6 +22,25 @@ func readLocal(st *gitstore.Store, ref string) ci.LocalFile {
 	}
 }
 
+// projectFile reads a file of another project for include:project.
+func (s *Server) projectFile(path, ref, file string) (string, error) {
+	p := s.lookup(path)
+	if p == nil {
+		return "", ci.ErrProjectNotFound
+	}
+	if ref == "" {
+		ref = p.DefaultBranch
+	}
+	if _, err := p.Store.CommitByID(ref); err != nil {
+		return "", ci.ErrRefNotFound
+	}
+	f, err := p.Store.Read(ref, file)
+	if err != nil {
+		return "", ci.ErrFileNotFound
+	}
+	return string(f.Content), nil
+}
+
 func (s *Server) defaultRef(w http.ResponseWriter, p *Project, ref string) (string, bool) {
 	if ref != "" {
 		return ref, true
@@ -55,7 +74,7 @@ func readLintInput(w http.ResponseWriter, r *http.Request) (lintInput, bool) {
 // lintInstance serves POST /ci/lint. There is no repository, so include:local cannot resolve.
 func (s *Server) lintInstance(w http.ResponseWriter, r *http.Request) {
 	if in, ok := readLintInput(w, r); ok {
-		writeJSON(w, http.StatusOK, lintResponse(ci.Lint(in.Content, nil)))
+		writeJSON(w, http.StatusOK, lintResponse(ci.Lint(in.Content, nil, ci.WithProjects(s.projectFile))))
 	}
 }
 
@@ -73,7 +92,7 @@ func (s *Server) lintProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, lintResponse(ci.Lint(in.Content, readLocal(p.Store, ref))))
+	writeJSON(w, http.StatusOK, lintResponse(ci.Lint(in.Content, readLocal(p.Store, ref), ci.WithProjects(s.projectFile))))
 }
 
 // lintRepoFile serves GET /projects/:id/ci/lint: the project's own .gitlab-ci.yml at content_ref.
@@ -93,6 +112,6 @@ func (s *Server) lintRepoFile(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		errs.Internal(err.Error()).Write(w)
 	default:
-		writeJSON(w, http.StatusOK, lintResponse(ci.Lint(string(f.Content), readLocal(p.Store, ref))))
+		writeJSON(w, http.StatusOK, lintResponse(ci.Lint(string(f.Content), readLocal(p.Store, ref), ci.WithProjects(s.projectFile))))
 	}
 }

@@ -3,6 +3,7 @@
 package ci
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -20,6 +21,22 @@ type Result struct {
 
 // LocalFile returns the content of a repository file for include:local.
 type LocalFile func(path string) (string, bool)
+
+// ProjectFile returns a file of another project at ref (empty means that project's default
+// branch). It reports ErrProjectNotFound, ErrRefNotFound or ErrFileNotFound.
+type ProjectFile func(project, ref, file string) (string, error)
+
+var (
+	ErrProjectNotFound = errors.New("project not found")
+	ErrRefNotFound     = errors.New("ref not found")
+	ErrFileNotFound    = errors.New("file not found")
+)
+
+// Option adds a source of included files.
+type Option func(*linter)
+
+// WithProjects resolves include:project.
+func WithProjects(f ProjectFile) Option { return func(l *linter) { l.projects = f } }
 
 // Keys of the pipeline file that are not jobs.
 var reserved = map[string]bool{
@@ -43,15 +60,16 @@ var defaultStages = []string{"build", "test", "deploy"}
 const maxIncludeDepth = 100
 
 type linter struct {
-	local LocalFile
-	res   Result
-	jobs  []job // in file order, includes after the including file
-	stage []string
-	seen  map[string]bool       // top-level keys already taken, so the including file wins
-	deflt *yaml.Node            // the default: block
-	vars  *yaml.Node            // the top-level variables: block
-	flow  *yaml.Node            // the workflow: block
-	globs map[string]*yaml.Node // top-level image, services, before_script, after_script, cache: defaults in all but name
+	local    LocalFile
+	projects ProjectFile
+	res      Result
+	jobs     []job // in file order, includes after the including file
+	stage    []string
+	seen     map[string]bool       // top-level keys already taken, so the including file wins
+	deflt    *yaml.Node            // the default: block
+	vars     *yaml.Node            // the top-level variables: block
+	flow     *yaml.Node            // the workflow: block
+	globs    map[string]*yaml.Node // top-level image, services, before_script, after_script, cache: defaults in all but name
 }
 
 type job struct {
@@ -60,15 +78,18 @@ type job struct {
 }
 
 // Lint checks content. local resolves include:local; nil means no files exist.
-func Lint(content string, local LocalFile) Result {
-	l := parse(content, local)
+func Lint(content string, local LocalFile, opts ...Option) Result {
+	l := parse(content, local, opts...)
 	return l.result()
 }
 
 // parse reads content and its local includes and runs every lint rule. Its findings are in
 // l.res; the loaded jobs are only meaningful when there are no errors.
-func parse(content string, local LocalFile) *linter {
+func parse(content string, local LocalFile, opts ...Option) *linter {
 	l := &linter{local: local, seen: map[string]bool{}}
+	for _, o := range opts {
+		o(l)
+	}
 	var root yaml.Node
 	if err := yaml.Unmarshal([]byte(content), &root); err != nil {
 		l.errorf("(<unknown>): %s", strings.TrimPrefix(err.Error(), "yaml: "))
@@ -155,6 +176,10 @@ func (l *linter) follow(n *yaml.Node, stack []string, depth int) {
 		case yaml.ScalarNode:
 			file = it.Value
 		case yaml.MappingNode:
+			if project := value(it, "project"); project != nil && l.projects != nil {
+				l.followProject(it, project.Value, stack, depth)
+				continue
+			}
 			for i := 0; i+1 < len(it.Content); i += 2 {
 				switch k, v := it.Content[i].Value, it.Content[i+1].Value; k {
 				case "local":
@@ -190,6 +215,45 @@ func (l *linter) follow(n *yaml.Node, stack []string, depth int) {
 				continue
 			}
 			l.load(root.Content[0], append(stack, file), depth+1)
+		}
+	}
+}
+
+// followProject loads the files of one include:project entry.
+func (l *linter) followProject(it *yaml.Node, project string, stack []string, depth int) {
+	ref := ""
+	if r := value(it, "ref"); r != nil {
+		ref = r.Value
+	}
+	var files []string
+	if f := value(it, "file"); f != nil {
+		files = []string{f.Value}
+		if f.Kind == yaml.SequenceNode {
+			files = scalars(f)
+		}
+	}
+	for _, file := range files {
+		file = path.Clean("/" + file)[1:]
+		key := project + "@" + ref + ":" + file
+		content, err := l.projects(project, ref, file)
+		switch {
+		case errors.Is(err, ErrProjectNotFound):
+			l.errorf("Project `%s` not found or access denied! Make sure any includes in the pipeline configuration are correctly defined.", project)
+		case errors.Is(err, ErrRefNotFound):
+			l.errorf("Project `%s` reference `%s` does not exist!", project, ref)
+		case err != nil:
+			l.errorf("Project `%s` file `/%s` does not exist!", project, file)
+		case slices.Contains(stack, key):
+			l.errorf("Include `/%s` is included recursively", file)
+		case depth >= maxIncludeDepth:
+			l.errorf("Maximum of %d nested includes reached", maxIncludeDepth)
+		default:
+			var root yaml.Node
+			if err := yaml.Unmarshal([]byte(content), &root); err != nil || len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {
+				l.errorf("Included file `/%s` does not have valid YAML syntax!", file)
+				continue
+			}
+			l.load(root.Content[0], append(stack, key), depth+1)
 		}
 	}
 }
