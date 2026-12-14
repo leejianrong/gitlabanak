@@ -27,6 +27,7 @@ type Project struct {
 	DefaultBranch string
 	Store         *gitstore.Store
 	pipes         pipelines
+	mrs           mergeRequests
 }
 
 type ProjectSpec struct {
@@ -57,6 +58,7 @@ type Server struct {
 	mu       sync.RWMutex
 	projects map[int]*Project
 
+	mrIDs               atomic.Int64
 	pipelineIDs, jobIDs atomic.Int64 // never reset, so ids stay unique across projects and resets
 
 	runMu    sync.Mutex // guards every pipeline's and job's status, trace and artifacts
@@ -116,6 +118,11 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("PUT /api/v4/jobs/{jid}", s.updateJob)
 	mux.HandleFunc("POST /api/v4/jobs/{jid}/artifacts", s.uploadArtifacts)
 	mux.HandleFunc("GET /api/v4/jobs/{jid}/artifacts", s.downloadArtifacts)
+	mux.HandleFunc("GET /api/v4/projects/{id}/merge_requests", s.listMRs)
+	mux.HandleFunc("POST /api/v4/projects/{id}/merge_requests", s.createMR)
+	mux.HandleFunc("GET /api/v4/projects/{id}/merge_requests/{iid}", s.getMR)
+	mux.HandleFunc("PUT /api/v4/projects/{id}/merge_requests/{iid}", s.updateMR)
+	mux.HandleFunc("GET /api/v4/projects/{id}/merge_requests/{iid}/commits", s.mrCommits)
 	mux.HandleFunc("GET /api/v4/projects/{id}/pipelines", s.listPipelines)
 	mux.HandleFunc("GET /api/v4/projects/{id}/pipelines/{pid}", s.getPipeline)
 	mux.HandleFunc("GET /api/v4/projects/{id}/pipelines/{pid}/jobs", s.pipelineJobs)

@@ -111,3 +111,21 @@ def test_projects_list_and_get_by_path(base, token, project, pid):
     assert gl.projects.get(project.path_with_namespace).id == pid
     found = gl.projects.list(search=project.path, get_all=True)
     assert pid in [p.id for p in found]
+
+
+def test_merge_requests_create_get_list_update(project, default_branch, uid, cleanup):
+    branch = f"mr-{uid}"
+    project.branches.create({"branch": branch, "ref": default_branch})
+    project.files.create({"file_path": f"conformance/{uid}.txt", "branch": branch, "content": "x\n", "commit_message": f"mr {uid}"})
+    mr = project.mergerequests.create({"source_branch": branch, "target_branch": default_branch, "title": f"MR {uid}"})
+    cleanup.append(lambda p: p.mergerequests.get(mr.iid).save(state_event="close"))
+    assert mr.state == "opened" and mr.source_branch == branch and mr.target_branch == default_branch
+    assert project.mergerequests.get(mr.iid).title == f"MR {uid}"
+    assert mr.iid in [m.iid for m in project.mergerequests.list(state="opened", target_branch=default_branch, get_all=True)]
+    mr.title = f"Renamed {uid}"
+    mr.save()
+    assert project.mergerequests.get(mr.iid).title == f"Renamed {uid}"
+    assert len(mr.commits()) == 1
+    with pytest.raises(exceptions.GitlabCreateError) as err:
+        project.mergerequests.create({"source_branch": f"nope-{uid}", "target_branch": default_branch, "title": "x"})
+    assert err.value.response_code == 400
