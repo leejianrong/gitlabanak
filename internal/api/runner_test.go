@@ -371,6 +371,40 @@ func TestDeriveStatus(t *testing.T) {
 	}
 }
 
+func TestCachePayloadHasWhatTheRunnerNeeds(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `cache:
+  key: global-$CI_COMMIT_REF_SLUG
+  paths: [vendor/]
+one:
+  script: [x]
+two:
+  script: [x]
+  cache:
+    - key: {prefix: deps, files: [go.sum]}
+      paths: [.cache/, node_modules/]
+      policy: pull
+      when: always
+      untracked: true
+    - paths: [other/]
+`)
+	got := map[string][]any{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		got[j["job_info"].(map[string]any)["name"].(string)] = j["cache"].([]any)
+	}
+	if one := got["one"]; len(one) != 1 || !reflect.DeepEqual(one[0], map[string]any{
+		"key": "global-main", "paths": []any{"vendor/"}, "policy": "pull-push", "when": "on_success", "untracked": false}) {
+		t.Errorf("one: %v", got["one"])
+	}
+	two := got["two"]
+	if len(two) != 2 || !reflect.DeepEqual(two[0], map[string]any{
+		"key": "deps-default", "paths": []any{".cache/", "node_modules/"}, "policy": "pull", "when": "always", "untracked": true}) ||
+		two[1].(map[string]any)["key"] != "default" {
+		t.Errorf("two: %v", two)
+	}
+}
+
 func TestNeedsArtifactsFalseAndDependenciesChooseWhichArtifactsAJobGets(t *testing.T) {
 	srv, st := fileServer(t)
 	commitFile(t, st, "main", ".gitlab-ci.yml", `stages: [a, b]
