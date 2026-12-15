@@ -2,8 +2,10 @@ package ci
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -107,6 +109,7 @@ func BuildPlan(content string, local LocalFile, vars map[string]string, opts ...
 	}
 
 	plan.Stages = all
+	expanded := map[string][]string{} // a parallel job's name -> the names it expanded to
 	for _, j := range l.jobs {
 		if strings.HasPrefix(j.name, ".") {
 			continue
@@ -149,7 +152,31 @@ func BuildPlan(content string, local LocalFile, vars map[string]string, opts ...
 			job.When = when
 		}
 		job.AllowFailure = allowFailure(cfg["allow_failure"], job.When)
-		plan.Jobs = append(plan.Jobs, job)
+		copies := expandParallel(job, j.node)
+		if len(copies) > 0 {
+			for _, c := range copies {
+				expanded[j.name] = append(expanded[j.name], c.Name)
+			}
+			plan.Jobs = append(plan.Jobs, copies...)
+		} else {
+			plan.Jobs = append(plan.Jobs, job)
+		}
+	}
+	for i := range plan.Jobs {
+		plan.Jobs[i].Needs, plan.Jobs[i].optional = expandNeeds(plan.Jobs[i].Needs, plan.Jobs[i].optional, expanded)
+		if deps, ok := plan.Jobs[i].Config["dependencies"].([]any); ok {
+			var out []any
+			for _, d := range deps {
+				if names, ok := expanded[fmt.Sprint(d)]; ok {
+					for _, n := range names {
+						out = append(out, n)
+					}
+				} else {
+					out = append(out, d)
+				}
+			}
+			plan.Jobs[i].Config = withKey(plan.Jobs[i].Config, "dependencies", out)
+		}
 	}
 	slices.SortStableFunc(plan.Jobs, func(a, b Job) int { return slices.Index(all, a.Stage) - slices.Index(all, b.Stage) })
 	planned := map[string]bool{}
@@ -381,6 +408,148 @@ func Resolve(preset, layer map[string]string) map[string]string {
 	}
 	for k, v := range layer {
 		out[k] = expand(v, map[string]bool{k: true})
+	}
+	return out
+}
+
+func withKey(cfg map[string]any, k string, v any) map[string]any {
+	out := maps.Clone(cfg)
+	out[k] = v
+	return out
+}
+
+// expandNeeds replaces a needs entry naming a parallel job with all the jobs it expanded to.
+func expandNeeds(needs []string, optional map[string]bool, expanded map[string][]string) ([]string, map[string]bool) {
+	var out []string
+	for _, n := range needs {
+		names, ok := expanded[n]
+		if !ok {
+			out = append(out, n)
+			continue
+		}
+		for _, e := range names {
+			out = append(out, e)
+			if optional[n] {
+				optional[e] = true
+			}
+		}
+	}
+	return out, optional
+}
+
+// expandParallel makes one job per parallel: N copy or parallel:matrix combination, or nil when
+// the job is not parallel. Each copy gets CI_NODE_INDEX, CI_NODE_TOTAL and its matrix variables.
+func expandParallel(job Job, node *yaml.Node) []Job {
+	var combos []combo
+	switch par := job.Config["parallel"].(type) {
+	case int:
+		if par < 2 {
+			return nil
+		}
+		for i := 1; i <= par; i++ {
+			combos = append(combos, combo{fmt.Sprintf("%s %d/%d", job.Name, i, par), nil})
+		}
+	case map[string]any:
+		for _, entry := range matrixEntries(node, par["matrix"]) {
+			combos = append(combos, product(job.Name, entry)...)
+		}
+	}
+	if len(combos) == 0 {
+		return nil
+	}
+	out := make([]Job, 0, len(combos))
+	for i, c := range combos {
+		cp := job
+		cp.Name = c.label
+		vars := map[string]any{}
+		own, _ := job.Config["variables"].(map[string]any)
+		for k, v := range own {
+			vars[k] = v
+		}
+		for k, v := range c.vars {
+			vars[k] = v
+		}
+		vars["CI_NODE_INDEX"], vars["CI_NODE_TOTAL"] = strconv.Itoa(i+1), strconv.Itoa(len(combos))
+		cp.Config = withKey(job.Config, "variables", vars)
+		delete(cp.Config, "parallel")
+		out = append(out, cp)
+	}
+	return out
+}
+
+type combo struct {
+	label string
+	vars  map[string]string
+}
+
+type matrixEntry struct {
+	keys []string
+	vals map[string][]string
+}
+
+// matrixEntries reads parallel:matrix with its variables in the order the file declares them,
+// which names the jobs. It reads the job's yaml when it can and the merged config otherwise.
+func matrixEntries(node *yaml.Node, merged any) []matrixEntry {
+	var out []matrixEntry
+	scalarsOf := func(n *yaml.Node) []string {
+		if n.Kind == yaml.SequenceNode {
+			return scalars(n)
+		}
+		return []string{n.Value}
+	}
+	if par := value(node, "parallel"); par != nil {
+		if m := value(par, "matrix"); m != nil {
+			for _, e := range m.Content {
+				me := matrixEntry{vals: map[string][]string{}}
+				for i := 0; i+1 < len(e.Content); i += 2 {
+					me.keys = append(me.keys, e.Content[i].Value)
+					me.vals[e.Content[i].Value] = scalarsOf(e.Content[i+1])
+				}
+				out = append(out, me)
+			}
+			return out
+		}
+	}
+	list, _ := merged.([]any)
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		me := matrixEntry{vals: map[string][]string{}}
+		for k, v := range m {
+			me.keys = append(me.keys, k)
+			if vs, ok := v.([]any); ok {
+				for _, x := range vs {
+					me.vals[k] = append(me.vals[k], fmt.Sprint(x))
+				}
+			} else {
+				me.vals[k] = []string{fmt.Sprint(v)}
+			}
+		}
+		slices.Sort(me.keys)
+		out = append(out, me)
+	}
+	return out
+}
+
+// product lists every combination of one entry's values, the first variable changing slowest.
+func product(name string, e matrixEntry) []combo {
+	out := []combo{{vars: map[string]string{}}}
+	for _, k := range e.keys {
+		var next []combo
+		for _, c := range out {
+			for _, v := range e.vals[k] {
+				nv := maps.Clone(c.vars)
+				nv[k] = v
+				next = append(next, combo{vars: nv})
+			}
+		}
+		out = next
+	}
+	for i := range out {
+		var vals []string
+		for _, k := range e.keys {
+			vals = append(vals, out[i].vars[k])
+		}
+		out[i].label = name + ": [" + strings.Join(vals, ", ") + "]"
 	}
 	return out
 }

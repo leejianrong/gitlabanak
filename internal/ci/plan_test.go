@@ -269,3 +269,61 @@ func TestLintRejectsUnknownWorkflowKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestParallelNumberMakesNumberedJobs(t *testing.T) {
+	p := ci.BuildPlan("test:\n  parallel: 3\n  script: [x]\n  variables: {A: b}\nafter:\n  stage: deploy\n  needs: [test]\n  script: [x]\n", nil, vars("main"))
+	if len(p.Errors) != 0 {
+		t.Fatal(p.Errors)
+	}
+	want := []string{"test/test 1/3", "test/test 2/3", "test/test 3/3", "deploy/after"}
+	if got := names(p); !reflect.DeepEqual(got, want) {
+		t.Fatalf("jobs %v", got)
+	}
+	for i, j := range p.Jobs[:3] {
+		v := ci.VarsOf(j.Config["variables"])
+		if v["CI_NODE_INDEX"] != string(rune('1'+i)) || v["CI_NODE_TOTAL"] != "3" || v["A"] != "b" {
+			t.Errorf("%s variables %v", j.Name, v)
+		}
+	}
+	if got := p.Jobs[3].Needs; !reflect.DeepEqual(got, []string{"test 1/3", "test 2/3", "test 3/3"}) {
+		t.Errorf("needs on a parallel job: %v", got)
+	}
+}
+
+func TestParallelMatrixMakesTheProduct(t *testing.T) {
+	file := `deploy:
+  script: [x]
+  variables: {REGION: none}
+  parallel:
+    matrix:
+      - PROVIDER: [aws, gcp]
+        STACK: [app1, app2]
+      - PROVIDER: azure
+        STACK: [app1]
+final:
+  stage: deploy
+  needs: [deploy]
+  script: [x]
+`
+	p := ci.BuildPlan(file, nil, vars("main"))
+	if len(p.Errors) != 0 {
+		t.Fatal(p.Errors)
+	}
+	want := []string{"deploy: [aws, app1]", "deploy: [aws, app2]", "deploy: [gcp, app1]", "deploy: [gcp, app2]", "deploy: [azure, app1]"}
+	var got []string
+	for _, j := range p.Jobs {
+		if j.Stage == "test" {
+			got = append(got, j.Name)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("jobs %v", got)
+	}
+	v := ci.VarsOf(p.Jobs[2].Config["variables"])
+	if v["PROVIDER"] != "gcp" || v["STACK"] != "app1" || v["CI_NODE_TOTAL"] != "5" || v["CI_NODE_INDEX"] != "3" || v["REGION"] != "none" {
+		t.Errorf("variables of the third job: %v", v)
+	}
+	if n := p.Jobs[len(p.Jobs)-1].Needs; len(n) != 5 || n[0] != "deploy: [aws, app1]" {
+		t.Errorf("needs: %v", n)
+	}
+}
