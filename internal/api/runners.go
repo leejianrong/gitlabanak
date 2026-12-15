@@ -128,7 +128,7 @@ func (s *Server) jobPayload(r *http.Request, ref *jobRef) map[string]any {
 		"runner_info": map[string]any{"timeout": 3600},
 		"variables":   list,
 		"steps":       steps(j.Config),
-		"services":    []any{},
+		"services":    servicesPayload(j.Config["services"]),
 		"cache":       cachePayload(j.Config["cache"], vars),
 		"credentials": []any{},
 		"features":    map[string]any{},
@@ -198,6 +198,28 @@ func gitDepth(vars map[string]string) int {
 		return 0
 	}
 	return n
+}
+
+// servicesPayload turns services: (names, or maps with alias, entrypoint and command) into the
+// runner's image entries.
+func servicesPayload(v any) []any {
+	out := []any{}
+	list, _ := v.([]any)
+	for _, it := range list {
+		switch sv := it.(type) {
+		case string:
+			out = append(out, map[string]any{"name": sv})
+		case map[string]any:
+			e := map[string]any{"name": sv["name"]}
+			for _, k := range []string{"alias", "entrypoint", "command"} {
+				if x, ok := sv[k]; ok {
+					e[k] = x
+				}
+			}
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // steps maps before_script and script to the runner's "script" step, and after_script to its own.

@@ -459,6 +459,38 @@ func TestGitDepthComesFromTheGitDepthVariable(t *testing.T) {
 	}
 }
 
+func TestServicesReachTheRunnerWithTheirAliases(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", `services:
+  - redis:7
+one:
+  script: [x]
+two:
+  script: [x]
+  services:
+    - postgres:15
+    - name: registry.example/db:1
+      alias: db
+      entrypoint: ["/bin/sh", "-c"]
+      command: [serve, --port=5432]
+`)
+	got := map[string][]any{}
+	for range 2 {
+		j := poll(t, srv.URL, "glrt-a")
+		got[j["job_info"].(map[string]any)["name"].(string)] = j["services"].([]any)
+	}
+	if want := []any{map[string]any{"name": "redis:7"}}; !reflect.DeepEqual(got["one"], want) {
+		t.Errorf("one: %v", got["one"])
+	}
+	want := []any{
+		map[string]any{"name": "postgres:15"},
+		map[string]any{"name": "registry.example/db:1", "alias": "db", "entrypoint": []any{"/bin/sh", "-c"}, "command": []any{"serve", "--port=5432"}},
+	}
+	if !reflect.DeepEqual(got["two"], want) {
+		t.Errorf("two: %v", got["two"])
+	}
+}
+
 func TestParallelJobsGetTheirNodeVariables(t *testing.T) {
 	srv, st := fileServer(t)
 	commitFile(t, st, "main", ".gitlab-ci.yml", "shard:\n  parallel: 2\n  script: [x]\n")
