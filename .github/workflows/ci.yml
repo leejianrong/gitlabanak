@@ -79,6 +79,15 @@ jobs:
       # builds both architectures without pushing, so an arm64 problem shows up in the PR
       - run: docker buildx build --platform linux/amd64,linux/arm64 .
 
+  # the arm64 image built and run on a native arm runner (free for public repos), not emulated
+  image-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx install uv
+      - run: make imagecheck conformance consumer IMAGE=gitlabanak:ci
+      - run: test "$(docker image inspect gitlabanak:ci --format '{{.Architecture}}')" = arm64
+
   # the real runner against the image, for each version we claim to support (docs/try-a-pipeline.md)
   runner:
     runs-on: ubuntu-latest
@@ -92,7 +101,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [static, test, xbuild, vulncheck, secrets, hadolint, image, runner]
+    needs: [static, test, xbuild, vulncheck, secrets, hadolint, image, image-arm64, runner]
     runs-on: ubuntu-latest
     permissions:
       contents: read
