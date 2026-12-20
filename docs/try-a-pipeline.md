@@ -66,6 +66,10 @@ The first run pulls `alpine:3` and the runner helper image, so give it a minute.
 - Pipelines, traces and artifacts are held in memory. Restarting GitLabAnak forgets them (the repositories survive when `GITLAB_DATA_DIR` is set).
 - GitLabAnak never runs scripts. The runner does, so what a job can reach is what your runner configuration allows.
 
+## Runner versions
+
+CI registers the real gitlab-runner against the image (`make runnercheck`) at `latest`, v19.6.2, v18.9.0 and v17.9.3. Those are the versions we claim to support; a version that fails there is a fix or is listed here.
+
 ## Predefined variables
 
 `rules:if` and the runner see the same set. Pipeline: `CI_PIPELINE_SOURCE` (`push` or `api`), `CI_PIPELINE_ID`, `CI_PIPELINE_IID`. Commit: `CI_COMMIT_SHA`, `CI_COMMIT_SHORT_SHA`, `CI_COMMIT_BEFORE_SHA` (always zeros), `CI_COMMIT_REF_NAME`, `CI_COMMIT_REF_SLUG`, `CI_COMMIT_BRANCH` (branches) or `CI_COMMIT_TAG` (tags), `CI_COMMIT_TITLE`, `CI_COMMIT_MESSAGE`, `CI_COMMIT_AUTHOR`, `CI_COMMIT_TIMESTAMP`. Project: `CI_PROJECT_ID`, `CI_PROJECT_PATH`, `CI_PROJECT_NAME`, `CI_PROJECT_NAMESPACE`, `CI_DEFAULT_BRANCH`. Job (runner only): `CI_JOB_ID`, `CI_JOB_NAME`, `CI_JOB_STAGE`, `CI_JOB_TOKEN`, `CI_JOB_STATUS`, `CI_REPOSITORY_URL`, `CI_SERVER_URL`, `CI_API_V4_URL`. Also `GITLAB_CI` and `CI_SERVER`. Anything else expands to empty.
