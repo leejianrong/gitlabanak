@@ -2,25 +2,26 @@
 
 A small GitLab API stand-in backed by real git repositories. Point an application's integration tests at it instead of a full GitLab, with no network and a start time measured in milliseconds.
 
-**Status: 0.5.0.** File, branch and read endpoints work, and `git clone`, `git fetch` and `git push` work over HTTP. The roadmap is in [`docs/PLAN.md`](docs/PLAN.md). This project is not affiliated with GitLab Inc.
+**Status:** the latest release is 0.5.0, and `main` has more than the list below says it did then. The roadmap is in [`docs/PLAN.md`](docs/PLAN.md). This project is not affiliated with GitLab Inc.
 
 ## What works today
 
 - `GET /health`
-- `GET /api/v4/projects/:id`
+- Projects: `GET /api/v4/projects` and `GET /api/v4/projects/:id`, where `:id` is the number or the url-encoded path. Users: `GET /api/v4/user` and `GET /api/v4/users` (one fixed admin user).
 - Repository files on any branch: read, create, update and delete, through `python-gitlab` or plain HTTP.
 - Branches: create from a branch, tag or commit sha, and look one up. A new branch starts as a copy of its `ref`, and a commit on one branch leaves the others alone.
 - `git clone http://x:<token>@localhost:8080/group/project.git`, then commit and push, including new branches and branch deletes. Any username works, the token is the password. Each project has a clone path: `group/project` for the default one, `group/project-<id>` or the `path` given to `POST /_admin/projects` for others. Commits made through the REST API show up on the next `git fetch` with the same ids.
+- Tags (list, get, create, delete, on real git tags) and merge requests (create, get, list, update, close and reopen, and `PUT .../merge`, which writes a deterministic merge commit).
 - Read endpoints: `GET .../repository/commits` (`ref_name`, `page`, `per_page`), `.../commits/:sha`, `.../repository/tree` (`path`, `ref`, `recursive`) and `.../files/:path/raw`.
 - Every change is a real git commit. Commit ids are deterministic: the same requests in the same order give the same ids on a fresh server.
 - Test helpers under `/_admin` (same token): `POST /_admin/reset`, `POST /_admin/projects` (`{"id": 101, "default_branch": "main"}`), `GET /_admin/requests` (what clients sent, token redacted), `GET /_admin/state` (branches, commits and files).
 - Any other route answers `501 not implemented` and appears in the request log, so you can see what a client needs that is missing.
 
-- CI lint: `POST /api/v4/projects/:id/ci/lint` (body `content`, optional `ref` for `include:local`), `GET /api/v4/projects/:id/ci/lint` (the repository's own `.gitlab-ci.yml`, `content_ref`) and `POST /api/v4/ci/lint`. Checks unknown job keys, missing `script`, undefined `stage`, `needs` on a missing job, bad `extends`, and `include:local` files that do not exist. `include:remote`, `project` and `template` are skipped with a warning.
+- CI lint: `POST /api/v4/projects/:id/ci/lint` (body `content`, optional `ref` for `include:local`), `GET /api/v4/projects/:id/ci/lint` (the repository's own `.gitlab-ci.yml`, `content_ref`) and `POST /api/v4/ci/lint`. Checks unknown job keys, missing `script`, undefined `stage`, `needs` on a missing job, bad `extends`, and `include:local` files that do not exist. `include:project` reads from another project the server holds, and `include:template` from `GITLAB_TEMPLATES_DIR`; `include:remote` is skipped with a warning.
 
-- Pipelines as data: a push, REST commit or new branch with a `.gitlab-ci.yml` creates a pipeline (`GET .../pipelines`, `.../pipelines/:id`, `.../pipelines/:id/jobs`, `POST .../pipeline`). Jobs come out in stage order with `extends`, `default` and simple `rules:if` / `only` / `except` applied, and a file with errors gives a failed pipeline with `yaml_errors`. Jobs are run by a runner (next item).
+- Pipelines as data: a push, REST commit or new branch with a `.gitlab-ci.yml` creates a pipeline (`GET .../pipelines`, `.../pipelines/:id`, `.../pipelines/:id/jobs`, `POST .../pipeline`). Jobs come out in stage order with `extends`, `default`, `parallel`, `workflow:rules` and simple `rules:if` / `only` / `except` applied, pipelines and jobs can be canceled and retried, and a file with errors gives a failed pipeline with `yaml_errors`. Jobs are run by a runner (next item).
 
-- Running jobs: a real `gitlab-runner` registers, receives the pending jobs of a pipeline, clones the repository from GitLabAnak, streams a trace (`GET .../jobs/:id/trace`), uploads artifacts and reports success or failure. The pipeline status follows its jobs, and a failure skips later stages. See [Try a pipeline locally](docs/try-a-pipeline.md), which uses [`examples/compose`](examples/compose/compose.yaml). See [`docs/SLICES.md`](docs/SLICES.md) for the order.
+- Running jobs: a real `gitlab-runner` registers, receives the pending jobs of a pipeline, clones the repository from GitLabAnak, streams a trace (`GET .../jobs/:id/trace`), uploads artifacts and reports success or failure. `services`, `cache` and shallow clones (`GIT_DEPTH`) are passed through. The pipeline status follows its jobs, and a failure skips later stages. See [Try a pipeline locally](docs/try-a-pipeline.md), which uses [`examples/compose`](examples/compose/compose.yaml). See [`docs/SLICES.md`](docs/SLICES.md) for the order.
 
 ## Lint a pipeline file
 
@@ -83,7 +84,7 @@ In the container (non-root, so a new volume at `/data` is writable), keep data a
 
 ## Develop
 
-`make` lists the targets. `make ci` runs what CI runs: format, vet, lint, tidy check, tests with the race detector, and cross-compiles. Requires Go 1.26.11 or newer. See [`CLAUDE.md`](CLAUDE.md) for conventions and [`docs/adr/`](docs/adr/) for the decisions behind the design.
+`make` lists the targets. `make ci` runs what CI runs: format, vet, lint, tidy check, tests with the race detector, and cross-compiles. Requires Go 1.26.12 or newer. See [`CLAUDE.md`](CLAUDE.md) for conventions and [`docs/adr/`](docs/adr/) for the decisions behind the design.
 
 The 10 error responses and the pipeline job order were checked against a real GitLab (version 19.7.0-pre, since no 19.2.9-ee server was available), and the conformance suite in `conformance/` (`make conformance`) runs `python-gitlab` against the server (ADR-0003). Lint and pipeline messages are still unverified, and one difference is listed in [`KNOWN_DIFFERENCES.md`](conformance/KNOWN_DIFFERENCES.md).
 
