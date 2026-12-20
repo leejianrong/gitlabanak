@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - run: pipx install uv
-      - run: make imagecheck conformance consumer runnercheck IMAGE=gitlabanak:ci
+      - run: make imagecheck conformance consumer IMAGE=gitlabanak:ci
       # builds both architectures without pushing, so an arm64 problem shows up in the PR
       - run: docker buildx build --platform linux/amd64,linux/arm64 .
 
@@ -88,9 +88,20 @@ jobs:
       - run: make imagecheck conformance consumer IMAGE=gitlabanak:ci
       - run: test "$(docker image inspect gitlabanak:ci --format '{{.Architecture}}')" = arm64
 
+  # the real runner against the image, for each version we claim to support (docs/try-a-pipeline.md)
+  runner:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [latest, v19.6.2, v18.9.0, v17.9.3]
+    steps:
+      - uses: actions/checkout@v7
+      - run: make runnercheck IMAGE=gitlabanak:ci RUNNER_IMAGE=gitlab/gitlab-runner:${{ matrix.runner }}
+
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [static, test, xbuild, vulncheck, secrets, hadolint, image, image-arm64]
+    needs: [static, test, xbuild, vulncheck, secrets, hadolint, image, image-arm64, runner]
     runs-on: ubuntu-latest
     permissions:
       contents: read
