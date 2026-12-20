@@ -58,7 +58,7 @@ func (s *Server) cancelPipeline(w http.ResponseWriter, r *http.Request) {
 func (s *Server) cancelJob(w http.ResponseWriter, r *http.Request) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	_, ref := s.projectJob(w, r)
+	ref := s.projectJob(w, r)
 	if ref == nil {
 		return
 	}
@@ -74,7 +74,7 @@ func (s *Server) cancelJob(w http.ResponseWriter, r *http.Request) {
 func (s *Server) retryJobHandler(w http.ResponseWriter, r *http.Request) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	_, ref := s.projectJob(w, r)
+	ref := s.projectJob(w, r)
 	if ref == nil {
 		return
 	}

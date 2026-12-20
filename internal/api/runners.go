@@ -433,24 +433,24 @@ func (s *Server) runningJobToken(token string) bool {
 	return false
 }
 
-func (s *Server) projectJob(w http.ResponseWriter, r *http.Request) (*Project, *jobRef) {
+func (s *Server) projectJob(w http.ResponseWriter, r *http.Request) *jobRef {
 	p := s.project(w, r)
 	if p == nil {
-		return nil, nil
+		return nil
 	}
 	id, _ := strconv.Atoi(r.PathValue("jid"))
 	ref := s.jobIndex[id]
 	if ref == nil || ref.project != p {
 		errs.PipelineNotFound.Write(w)
-		return nil, nil
+		return nil
 	}
-	return p, ref
+	return ref
 }
 
 func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	if _, ref := s.projectJob(w, r); ref != nil {
+	if ref := s.projectJob(w, r); ref != nil {
 		writeJSON(w, http.StatusOK, jobJSON(r, ref.project, ref.pipeline, ref.job))
 	}
 }
@@ -458,7 +458,7 @@ func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	if _, ref := s.projectJob(w, r); ref != nil {
+	if ref := s.projectJob(w, r); ref != nil {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write(ref.job.Trace)
 	}
@@ -467,7 +467,7 @@ func (s *Server) getTrace(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getJobArtifacts(w http.ResponseWriter, r *http.Request) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	if _, ref := s.projectJob(w, r); ref != nil {
+	if ref := s.projectJob(w, r); ref != nil {
 		if ref.job.Artifact == nil {
 			errs.NotFoundMsg("404 Not Found").Write(w)
 			return
