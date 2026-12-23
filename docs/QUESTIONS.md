@@ -6,7 +6,7 @@ Source idea: the first requirements draft, now folded into `docs/PLAN.md`.
 
 ## Open forks
 
-None. Round 1 is closed. The user's answers opened no fork where the recommendation was low-confidence and expensive, so they became decisions below.
+Q33 to Q37, all for `docs/PLAN-SERVICE.md` (running it as a service, which Q31 makes the long-term goal). Round 1 is otherwise closed.
 
 ## Register
 
@@ -44,6 +44,11 @@ None. Round 1 is closed. The user's answers opened no fork where the recommendat
 | Q30 | Licence and provenance | ASSUMED | Apache-2.0, clean-room from public docs and observed behaviour. | ADR-0004 |
 | Q31 | Forge ambition | DECIDED | Long-term goal (a free self-hostable GitLab-compatible alternative). A north star only, with no requirements in this plan. | PLAN §Solution |
 | Q32 | Real GitLab access for the suite | ASSUMED | Not available yet. Rows stay `unverified` and are counted until someone supplies a throwaway project on 19.2.9-ee. | ADR-0003 |
+| Q33 | Service audience | FORK | Recommend A: small team or homelab, single tenant. B (org forge with SSO) later. C (hosted SaaS) out of scope. | PLAN-SERVICE §Audience |
+| Q34 | Identity | FORK | Recommend local accounts and personal access tokens first, OIDC after. | PLAN-SERVICE S1 |
+| Q35 | Web UI | FORK | Recommend none until S3, then a read-only UI in the same binary. | PLAN-SERVICE S4 |
+| Q36 | State storage beyond files | FORK | Recommend files with a versioned format until a need shows. An embedded database needs its own ADR. | PLAN-SERVICE S2 |
+| Q37 | Test double vs service | FORK | Recommend service behaviour behind `GITLAB_MODE=service`, defaults unchanged. | PLAN-SERVICE §Roadmap |
 
 ## Coverage
 
