@@ -47,7 +47,7 @@ Q33 to Q37, all for `docs/PLAN-SERVICE.md` (running it as a service, which Q31 m
 | Q33 | Service audience | FORK | Recommend A: small team or homelab, single tenant. B (org forge with SSO) later. C (hosted SaaS) out of scope. | PLAN-SERVICE §Audience |
 | Q34 | Identity | FORK | Recommend local accounts and personal access tokens first, OIDC after. | PLAN-SERVICE S1 |
 | Q35 | Web UI | FORK | Recommend none until S3, then a read-only UI in the same binary. | PLAN-SERVICE S4 |
-| Q36 | State storage beyond files | FORK | Recommend files with a versioned format until a need shows. An embedded database needs its own ADR. | PLAN-SERVICE S2 |
+| Q36 | State storage for service mode | FORK | Recommend SQLite (pure-Go driver, needs its own ADR) with numbered migrations, in service mode only. Gitea and Forgejo both default to it for small installs, and users, tokens and roles need transactions. | PLAN-SERVICE S2 |
 | Q37 | Test double vs service | FORK | Recommend service behaviour behind `GITLAB_MODE=service`, defaults unchanged. | PLAN-SERVICE §Roadmap |
 
 ## Coverage

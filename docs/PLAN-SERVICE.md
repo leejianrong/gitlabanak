@@ -8,6 +8,25 @@ The owner decided in Q31 that a free, self-hostable GitLab-compatible alternativ
 
 The market is not empty. Gitea, Forgejo and OneDev are mature, small, self-hosted forges. A GitLabAnak service has to win on something they don't offer. The candidate is **the GitLab v4 API and an unmodified `gitlab-runner`, in one small static binary**: tools and runners that speak GitLab work unchanged, with a tenth of the footprint. If that isn't worth having, the right answer is to stop at the test double.
 
+## What Gitea and Forgejo have
+
+Forgejo is a community fork of Gitea. Both are one Go binary that runs on a small server. This is from memory of their documentation, not checked today.
+
+| Area | What they ship | Where we stand |
+|---|---|---|
+| Storage | SQLite, Postgres or MySQL, with schema migrations; repositories on disk | Files; no migrations |
+| Identity | Local accounts, organizations and teams; OAuth2, OIDC, LDAP, 2FA; SSH keys and scoped access tokens | One fixed admin |
+| Git | HTTP and SSH, LFS, mirrors, import from GitHub and GitLab | HTTP only |
+| Collaboration | Issues, labels, milestones, pull requests with reviews, approvals and branch protection, wiki, releases, webhooks | Basic merge requests |
+| UI | Full web UI | None |
+| CI | Their own Actions (GitHub-Actions-compatible) and runner | `.gitlab-ci.yml` and the real `gitlab-runner` |
+| API | Their own, GitHub-like | GitLab v4 subset |
+| Ops | `dump` backup, health checks, documented upgrades | Health check only |
+
+**What we borrow:** their order of work (accounts, teams and tokens, then SSH, branch protection, webhooks, PR review, UI last) and their storage choice, since both made SQLite the default for small installs. **What we don't:** their API and CI. Those are GitHub-shaped, and GitLab shape is the only reason to choose us over them.
+
+**Licence rule.** Gitea is MIT. As I recall, Forgejo moved to a copyleft licence (GPL-3.0-or-later) in 2024, and we are Apache-2.0, so copying Forgejo code is a licence problem. Like ADR-0004 for GitLab, we work from their public documentation and observed behaviour and don't read or paste their source. The ADR for S1 should say so.
+
 ## Audience (a fork, see Q33)
 
 | Option | Who | What it demands |
@@ -29,7 +48,7 @@ A full GitLab clone, GitLab's web UI, container and package registries, security
 | 1 | One admin token; any runner token is accepted | Anyone who can reach the port owns every project and can run code on every runner |
 | 2 | No users, groups or project roles | No notion of who may read or push what |
 | 3 | No TLS, no rate or size limits, no audit log | Unsafe on a network |
-| 4 | State is files under `GITLAB_DATA_DIR`, no versioning, no backup or restore | A bad upgrade or a full disk loses data |
+| 4 | State is files under `GITLAB_DATA_DIR`, no transactions, versioning, backup or restore | A bad upgrade or a full disk loses data |
 | 5 | No `/ready`, metrics or graceful drain | Can't be operated |
 | 6 | No SSH, protected branches, webhooks, issues, MR review | Not yet a forge people can work in |
 | 7 | No UI | Browsing a repo or a pipeline needs curl |
@@ -46,7 +65,7 @@ Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=s
 - Done when: an unauthenticated or under-privileged request gets GitLab's 401 or 403 on every route, covered by a table-driven test that walks the route list.
 
 **S2: Durable and operable (gaps 4 and 5).**
-- State format with a version number and forward migrations. Atomic writes. Backup and restore commands that produce a consistent snapshot.
+- State in SQLite through a pure-Go driver (Q36), with numbered forward migrations, in service mode only; the test double keeps its in-memory and file state. Backup and restore commands that produce a consistent snapshot of the database and repositories.
 - `/ready`, Prometheus metrics, structured logs, graceful shutdown that lets running requests finish.
 - A compose file and a systemd unit. A documented upgrade path.
 - Done when: kill -9 mid-write loses nothing committed, and a restore on a fresh host gives identical commit ids.
@@ -59,7 +78,7 @@ Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=s
 
 ## Constraints that need an ADR first
 
-- **Dependencies.** ADR-0001 allows go-git and yaml.v3 only. SSH needs `golang.org/x/crypto/ssh`, password or token hashing needs `x/crypto`, and a database (Q36) would add a driver. Each needs a new ADR, so the first S1 slice is that ADR.
+- **Dependencies.** ADR-0001 allows go-git and yaml.v3 only. SSH needs `golang.org/x/crypto/ssh`, password or token hashing needs `x/crypto`, and SQLite (Q36) needs a pure-Go driver. Each needs a new ADR. Users and tokens are the first thing S1 stores, so the storage ADR comes before it, together with the hashing one; SSH waits for S3.
 - **Compatibility promise.** We keep the v4 API shapes where they exist and answer unsupported routes with 501 as now. We do not invent endpoints that real clients wouldn't call.
 - **Runner trust.** A runner executes arbitrary code with a job token. S1 must scope job tokens to one project and one job's lifetime. This is the highest-risk item in the plan.
 
