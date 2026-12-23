@@ -1,6 +1,6 @@
 # Plan: GitLabAnak as a deployed service
 
-Status: draft for the owner's review. Nothing here is built, and no cards exist for it yet (see "What I need from you"). `docs/PLAN.md` still governs the test double, and its rule applies: anything past the roadmap needs a plan like this one, not a bigger milestone.
+Status: the owner decided Q33 to Q37 on 2026-12-23 (below). Only S1 is filed, as epic GIT-E13; the later phases are filed when S1 is done. Nothing here is built. `docs/PLAN.md` still governs the test double, and its rule applies: anything past the roadmap needs a plan like this one, not a bigger milestone.
 
 ## Why consider it
 
@@ -27,7 +27,9 @@ Forgejo is a community fork of Gitea. Both are one Go binary that runs on a smal
 
 **Licence rule.** Gitea is MIT. As I recall, Forgejo moved to a copyleft licence (GPL-3.0-or-later) in 2024, and we are Apache-2.0, so copying Forgejo code is a licence problem. Like ADR-0004 for GitLab, we work from their public documentation and observed behaviour and don't read or paste their source. The ADR for S1 should say so.
 
-## Audience (a fork, see Q33)
+## Audience (decided, Q33)
+
+**Decision:** A first, with B (an internal org forge with SSO) as the intended next audience. So S1 is built so B needs no rewrite: organizations and groups from the start, an audit log, and external identities that OIDC can attach to later. C stays out of scope.
 
 | Option | Who | What it demands |
 |---|---|---|
@@ -39,7 +41,7 @@ Recommendation: **A**. B is reachable from A. C is a different business and is o
 
 ## Non-goals
 
-A full GitLab clone, GitLab's web UI, container and package registries, security scanners, Pages, anything that needs reading GitLab's source (ADR-0004), or changing what the test double does by default.
+A full GitLab clone, a pixel copy of GitLab's web UI, container and package registries, security scanners, Pages, anything that needs reading GitLab's source (ADR-0004), or changing what the test double does by default.
 
 ## Gaps, in the order they block exposure
 
@@ -58,7 +60,7 @@ A full GitLab clone, GitLab's web UI, container and package registries, security
 Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=service`), so the test double's defaults, speed and deterministic commit ids don't change (Q37).
 
 **S1: Safe to expose (gaps 1 to 3).**
-- Users, personal access tokens (stored hashed, scoped), instance admin vs member.
+- Users with local passwords, personal access tokens (stored hashed, scoped), instance admin vs member. Identities are a separate table keyed by (provider, subject), so adding OIDC later is a new login method and not a schema change.
 - Groups and project membership with roles (guest, reporter, developer, maintainer, owner) enforced on every route and on git push.
 - Runner registration tokens and per-runner auth tokens, replacing "any token".
 - Request and artifact size limits, rate limiting, an audit log of writes. TLS is the reverse proxy's job; we document Caddy and nginx rather than build it (lean).
@@ -70,15 +72,15 @@ Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=s
 - A compose file and a systemd unit. A documented upgrade path.
 - Done when: kill -9 mid-write loses nothing committed, and a restore on a fresh host gives identical commit ids.
 
-**S3: Work in it (gap 6).** SSH git, protected branches, webhooks, issues, labels, MR approvals and discussions, merge with real conflict handling beyond whole-file. Ordered by what users hit first; each is a normal slice.
+**S3: A proper web UI (gap 7).** Decided: Svelte, Vite and TypeScript, built after S1 and S2. A single-page app in `web/`, built by Vite and embedded in the Go binary with `go:embed`, so there is still one file to deploy. It talks to the same GitLab v4 API that clients use, plus a session login for browsers. Screens in order: sign in, projects, repository browser, commits, pipelines and traces, merge requests, then admin (users, tokens, runners). Node is a build-time tool only, never a runtime dependency. It needs its own ADR first: how `make ci` builds it, whether the built `dist/` is committed, and the npm supply-chain policy (pinned lockfile, audit in CI). ADR-0001 covers Go dependencies and doesn't touch this.
 
-**S4: See it (gap 7).** A read-only web UI (repository browser, commits, pipelines and traces, merge requests) served from the same binary, no JS build step. Only if Q35 says yes.
+**S4: Work in it (gap 6).** SSH git, protected branches, webhooks, issues, labels, MR approvals and discussions, merge with real conflict handling beyond whole-file, OIDC login for the org audience. Ordered by what users hit first; each is a normal slice, and each gets its screens in the UI.
 
 **S5: Run it for others.** Release and support policy, security disclosure process, load and soak tests, a published threat model.
 
 ## Constraints that need an ADR first
 
-- **Dependencies.** ADR-0001 allows go-git and yaml.v3 only. SSH needs `golang.org/x/crypto/ssh`, password or token hashing needs `x/crypto`, and SQLite (Q36) needs a pure-Go driver. Each needs a new ADR. Users and tokens are the first thing S1 stores, so the storage ADR comes before it, together with the hashing one; SSH waits for S3.
+- **Dependencies.** ADR-0001 allows go-git and yaml.v3 only. SSH needs `golang.org/x/crypto/ssh`, password or token hashing needs `x/crypto`, and SQLite (Q36) needs a pure-Go driver. Each needs a new ADR. Users and tokens are the first thing S1 stores, so the storage ADR comes before it, together with the hashing one; SSH waits for S4.
 - **Compatibility promise.** We keep the v4 API shapes where they exist and answer unsupported routes with 501 as now. We do not invent endpoints that real clients wouldn't call.
 - **Runner trust.** A runner executes arbitrary code with a job token. S1 must scope job tokens to one project and one job's lifetime. This is the highest-risk item in the plan.
 
@@ -89,6 +91,10 @@ Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=s
 - Maintenance by one agent and one owner. Gitea and Forgejo have communities. A service needs someone on call for security fixes.
 - Fidelity: only 10 error texts are verified against a real GitLab. A service whose clients depend on exact messages needs the unverified rows closed first.
 
-## What I need from you
+## Decisions
 
-Open forks are Q33 to Q37 in `docs/QUESTIONS.md`, each with a recommendation. The cheapest first step after sign-off is S1's dependency ADR plus a route-walking authorization test, which finds every route that is currently open.
+Q33 to Q37 are decided (`docs/QUESTIONS.md`): audience A now and B next, local accounts and tokens first with OIDC later, a Svelte + Vite + TypeScript UI after S1 and S2, SQLite in service mode, and `GITLAB_MODE=service` with test-double defaults unchanged.
+
+## First steps
+
+The route-walking authorization test goes first: it lists every route that is open without a token today, and it is useful even if the service is never built. The storage and hashing ADRs follow, then the S1 stories in GIT-E13.
