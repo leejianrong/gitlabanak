@@ -26,5 +26,5 @@ The service must answer `/health` in under 2 s, ship in an image under 50 MB, ru
 ## Consequences
 
 - Buys: tiny image, fast start, a trivial cross-compile for offline environments, and a race detector in tests.
-- Costs: go-git lags upstream git in some areas (see ADR-0002 risks). Every dependency we add in the future has to pass the licence and offline check.
+- Costs: go-git lags upstream git in some areas (see ADR-0002 risks). Every dependency we add in the future has to pass the licence and offline check. ADR-0007 adds `modernc.org/sqlite` and a direct use of `golang.org/x/crypto` for service mode.
 - Forecloses: easy reuse of Python tooling inside the server.

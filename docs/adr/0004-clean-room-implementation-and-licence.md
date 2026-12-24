@@ -28,3 +28,4 @@ GitLabAnak is meant to be shareable and, over time, to be the free self-hosted G
 - Buys: freedom to publish, mirror and let others contribute.
 - Costs: slower fidelity work. Details the docs omit have to be observed from a real server.
 - Contributors must be told not to paste GitLab source into issues or pull requests (a line in CONTRIBUTING).
+- The same rule covers Gitea and Forgejo (ADR-0007): docs and behaviour only, never their source.
