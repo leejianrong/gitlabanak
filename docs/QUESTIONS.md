@@ -6,7 +6,7 @@ Source idea: the first requirements draft, now folded into `docs/PLAN.md`.
 
 ## Open forks
 
-None. Round 1 is closed. The user's answers opened no fork where the recommendation was low-confidence and expensive, so they became decisions below.
+None. Q33 to Q37 (running it as a service, `docs/PLAN-SERVICE.md`) were decided on 2026-12-23.
 
 ## Register
 
@@ -44,6 +44,11 @@ None. Round 1 is closed. The user's answers opened no fork where the recommendat
 | Q30 | Licence and provenance | ASSUMED | Apache-2.0, clean-room from public docs and observed behaviour. | ADR-0004 |
 | Q31 | Forge ambition | DECIDED | Long-term goal (a free self-hostable GitLab-compatible alternative). A north star only, with no requirements in this plan. | PLAN §Solution |
 | Q32 | Real GitLab access for the suite | ASSUMED | Not available yet. Rows stay `unverified` and are counted until someone supplies a throwaway project on 19.2.9-ee. | ADR-0003 |
+| Q33 | Service audience | DECIDED | A (small team or homelab, single tenant) first. B (internal org forge with SSO) is the intended next audience, so S1 is built to allow it. C (hosted SaaS) is out of scope. | PLAN-SERVICE §Audience |
+| Q34 | Identity | DECIDED | Local accounts and personal access tokens first. OIDC is planned later, so identities are a separate table keyed by provider and subject. | PLAN-SERVICE S1 |
+| Q35 | Web UI | DECIDED | A proper UI in Svelte, Vite and TypeScript, built after S1 and S2 and embedded in the binary. Needs its own ADR for the JS toolchain. | PLAN-SERVICE S3 |
+| Q36 | State storage for service mode | DECIDED | SQLite (pure-Go driver, its own ADR) with numbered migrations, in service mode only. | PLAN-SERVICE S2 |
+| Q37 | Test double vs service | DECIDED | Service behaviour behind `GITLAB_MODE=service`, test-double defaults unchanged. | PLAN-SERVICE §Roadmap |
 
 ## Coverage
 
