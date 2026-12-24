@@ -98,8 +98,8 @@ func (s *Server) requestJob(w http.ResponseWriter, r *http.Request) {
 func (s *Server) jobPayload(r *http.Request, ref *jobRef) map[string]any {
 	j, pl, p := ref.job, ref.pipeline, ref.project
 	vars := ci.Resolve(pl.Vars, ci.VarsOf(j.Config["variables"]))
-	base := "http://" + r.Host
-	repo := "http://gitlab-ci-token:" + j.Token + "@" + r.Host + "/" + p.Path + ".git"
+	base := baseURL(r)
+	repo := scheme(r) + "://gitlab-ci-token:" + j.Token + "@" + r.Host + "/" + p.Path + ".git"
 	for k, v := range map[string]string{
 		"CI_JOB_ID": strconv.Itoa(j.ID), "CI_JOB_NAME": j.Name, "CI_JOB_STAGE": j.Stage, "CI_JOB_TOKEN": j.Token,
 		"CI_PIPELINE_ID": strconv.Itoa(pl.ID), "CI_PIPELINE_IID": strconv.Itoa(pl.IID), "CI_SERVER_URL": base,

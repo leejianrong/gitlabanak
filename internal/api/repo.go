@@ -22,7 +22,7 @@ func commitJSON(r *http.Request, c gitstore.CommitDetail, project *Project) map[
 		"author_name": c.AuthorName, "author_email": c.AuthorEmail, "authored_date": c.AuthoredAt.UTC().Format(gitlabTime),
 		"committer_name": c.CommitterName, "committer_email": c.CommitterEmail, "committed_date": c.CommittedAt.UTC().Format(gitlabTime),
 		"created_at": c.CommittedAt.UTC().Format(gitlabTime), "parent_ids": parents,
-		"web_url": "http://" + r.Host + "/" + project.Path + "/-/commit/" + c.ID,
+		"web_url": baseURL(r) + "/" + project.Path + "/-/commit/" + c.ID,
 	}
 }
 
@@ -53,7 +53,7 @@ func paginate(w http.ResponseWriter, r *http.Request, total int) (from, to int) 
 		nq := r.URL.Query()
 		nq.Set("page", next)
 		nq.Set("per_page", strconv.Itoa(per))
-		h.Set("Link", `<http://`+r.Host+r.URL.Path+"?"+nq.Encode()+`>; rel="next"`)
+		h.Set("Link", "<"+baseURL(r)+r.URL.Path+"?"+nq.Encode()+`>; rel="next"`)
 	}
 	h.Set("X-Next-Page", next)
 	return from, to
