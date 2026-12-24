@@ -80,6 +80,8 @@ git push origin feature     # now GET /api/v4/projects/100/repository/files/f.tx
 
 Pin the image tag, not `latest`, so a new release never changes your results unannounced. Start the container before the tests and point `python-gitlab` at it (or in CI, run it as a service container). `examples/consumer/test_consumer.py` is a runnable example; `make consumer IMAGE=ghcr.io/leejianrong/gitlabanak:0.5.0` runs it against the published image. Call `POST /_admin/reset` between tests to start clean.
 
+To run it on a server behind TLS, see [`docs/deploy.md`](docs/deploy.md) (read its warning first).
+
 In the container (non-root, so a new volume at `/data` is writable), keep data across restarts with `-e GITLAB_DATA_DIR=/data -v gitlabanak-data:/data`.
 
 ## Develop

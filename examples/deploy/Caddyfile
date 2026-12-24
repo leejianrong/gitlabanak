@@ -1,0 +1,3 @@
+{$GITLABANAK_HOST} {
+	reverse_proxy gitlabanak:8080
+}
