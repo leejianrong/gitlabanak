@@ -67,10 +67,27 @@ type Server struct {
 	now      func() time.Time
 	newToken func() string
 	registry runners
+	patterns []string // every route registered, for the route-walking test
 }
 
 // New returns the full handler. The token guards everything except /health.
 func New(cfg Config) (http.Handler, error) {
+	_, h, err := build(cfg)
+	return h, err
+}
+
+// router records the patterns it serves, so a test can walk every route.
+type router struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	r.patterns = append(r.patterns, pattern)
+	r.ServeMux.HandleFunc(pattern, h)
+}
+
+func build(cfg Config) (*Server, http.Handler, error) {
 	s := &Server{cfg: cfg, now: cfg.Now, newToken: cfg.NewToken}
 	if s.now == nil {
 		s.now = time.Now
@@ -79,7 +96,7 @@ func New(cfg Config) (http.Handler, error) {
 		s.newToken = randomToken
 	}
 	if err := s.load(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, p := range cfg.Extra {
 		s.projects[p.ID] = p
@@ -88,9 +105,9 @@ func New(cfg Config) (http.Handler, error) {
 	s.cfg.MaxArtifactBytes = cmp.Or(cfg.MaxArtifactBytes, defaultLimit)
 	s.cfg.MaxTraceBytes = cmp.Or(cfg.MaxTraceBytes, defaultLimit)
 	if err := s.restore(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	mux := http.NewServeMux()
+	mux := &router{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -150,7 +167,8 @@ func New(cfg Config) (http.Handler, error) {
 			errs.NotImplemented.Write(w)
 		}
 	})
-	return recoverPanics(s.record(s.auth(mux))), nil
+	s.patterns = mux.patterns
+	return s, recoverPanics(s.record(s.auth(mux))), nil
 }
 
 func (s *Server) project(w http.ResponseWriter, r *http.Request) *Project {
