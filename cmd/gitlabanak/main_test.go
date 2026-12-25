@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -109,5 +110,26 @@ func TestProjectPathSurvivesARestart(t *testing.T) {
 	}
 	if code, _ := call(t, "GET", second.URL+"/team/app.git/info/refs?service=git-upload-pack", ""); code != 200 {
 		t.Fatalf("clone URL not served after restart: %d", code)
+	}
+}
+
+func TestOpenMode(t *testing.T) {
+	if d, err := openMode("double", ""); d != nil || err != nil {
+		t.Fatalf("double opens nothing: %v %v", d, err)
+	}
+	for _, tc := range [][2]string{{"service", ""}, {"prod", t.TempDir()}} {
+		var ce *configError
+		if _, err := openMode(tc[0], tc[1]); !errors.As(err, &ce) {
+			t.Fatalf("%v: want a config error, got %v", tc, err)
+		}
+	}
+	dir := filepath.Join(t.TempDir(), "data")
+	d, err := openMode("service", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
+	if _, err := os.Stat(filepath.Join(dir, "gitlabanak.db")); err != nil {
+		t.Fatal(err)
 	}
 }

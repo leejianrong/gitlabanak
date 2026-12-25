@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/leejianrong/gitlabanak/internal/api"
+	"github.com/leejianrong/gitlabanak/internal/db"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
 )
 
@@ -64,6 +66,13 @@ func run() error {
 			return err
 		}
 		cfg.StateDir = filepath.Join(dir, "state")
+	}
+	database, err := openMode(env("GITLAB_MODE", "double"), os.Getenv("GITLAB_DATA_DIR"))
+	if err != nil {
+		return err
+	}
+	if database != nil {
+		defer func() { _ = database.Close() }()
 	}
 	handler, err := api.New(cfg)
 	if err != nil {
@@ -123,6 +132,25 @@ func persist(cfg *api.Config, root string) error {
 		cfg.Extra = append(cfg.Extra, &api.Project{ID: id, Path: clonePath, DefaultBranch: b, Store: st})
 	}
 	return nil
+}
+
+// openMode checks GITLAB_MODE. The default, "double", is the test double and opens no database.
+// "service" keeps its state in SQLite under the data directory (ADR-0007).
+func openMode(mode, dataDir string) (*sql.DB, error) {
+	switch mode {
+	case "double":
+		return nil, nil
+	case "service":
+		if dataDir == "" {
+			return nil, &configError{"GITLAB_MODE=service needs GITLAB_DATA_DIR"}
+		}
+		if err := os.MkdirAll(dataDir, 0o755); err != nil {
+			return nil, err
+		}
+		slog.Info("service mode", "db", filepath.Join(dataDir, "gitlabanak.db"))
+		return db.Open(filepath.Join(dataDir, "gitlabanak.db"))
+	}
+	return nil, &configError{"GITLAB_MODE must be double or service, got " + strconv.Quote(mode)}
 }
 
 type configError struct{ msg string }
