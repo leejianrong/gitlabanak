@@ -1,0 +1,32 @@
+# GitLabAnak behind Caddy, which gets and renews a TLS certificate by itself.
+# Put the host name and token in .env next to this file (see docs/deploy.md), then: docker compose up -d
+name: gitlabanak
+
+services:
+  gitlabanak:
+    image: ${GITLABANAK_IMAGE:-ghcr.io/leejianrong/gitlabanak:0.5.0}
+    restart: unless-stopped
+    environment:
+      GITLAB_PRIVATE_TOKEN: ${GITLAB_PRIVATE_TOKEN:?set a long random token in .env}
+      GITLAB_EXTERNAL_URL: https://${GITLABANAK_HOST:?set the host name in .env}
+      GITLAB_DATA_DIR: /data
+    volumes:
+      - data:/data
+    # no ports: only the proxy can reach it
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [gitlabanak]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      GITLABANAK_HOST: ${GITLABANAK_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  data:
+  caddy-data:
