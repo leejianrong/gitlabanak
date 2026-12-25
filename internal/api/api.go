@@ -71,10 +71,27 @@ type Server struct {
 	newToken func() string
 	registry runners
 	external *url.URL // parsed Config.ExternalURL, or nil
+	patterns []string // every route registered, for the route-walking test
 }
 
 // New returns the full handler. The token guards everything except /health.
 func New(cfg Config) (http.Handler, error) {
+	_, h, err := build(cfg)
+	return h, err
+}
+
+// router records the patterns it serves, so a test can walk every route.
+type router struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	r.patterns = append(r.patterns, pattern)
+	r.ServeMux.HandleFunc(pattern, h)
+}
+
+func build(cfg Config) (*Server, http.Handler, error) {
 	s := &Server{cfg: cfg, now: cfg.Now, newToken: cfg.NewToken}
 	if s.now == nil {
 		s.now = time.Now
@@ -85,12 +102,12 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.ExternalURL != "" {
 		u, err := url.Parse(cfg.ExternalURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
-			return nil, fmt.Errorf("GITLAB_EXTERNAL_URL must be a scheme and host such as https://git.example.com, got %q", cfg.ExternalURL)
+			return nil, nil, fmt.Errorf("GITLAB_EXTERNAL_URL must be a scheme and host such as https://git.example.com, got %q", cfg.ExternalURL)
 		}
 		s.external = u
 	}
 	if err := s.load(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, p := range cfg.Extra {
 		s.projects[p.ID] = p
@@ -99,9 +116,9 @@ func New(cfg Config) (http.Handler, error) {
 	s.cfg.MaxArtifactBytes = cmp.Or(cfg.MaxArtifactBytes, defaultLimit)
 	s.cfg.MaxTraceBytes = cmp.Or(cfg.MaxTraceBytes, defaultLimit)
 	if err := s.restore(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	mux := http.NewServeMux()
+	mux := &router{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -161,7 +178,8 @@ func New(cfg Config) (http.Handler, error) {
 			errs.NotImplemented.Write(w)
 		}
 	})
-	return recoverPanics(s.record(s.public(s.auth(mux)))), nil
+	s.patterns = mux.patterns
+	return s, recoverPanics(s.record(s.public(s.auth(mux)))), nil
 }
 
 type schemeKey struct{}
