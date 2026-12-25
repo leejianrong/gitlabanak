@@ -65,7 +65,7 @@ func (s *Server) mrJSON(r *http.Request, p *Project, mr MergeRequest) map[string
 		"sha": sha, "merge_commit_sha": merged, "draft": false, "work_in_progress": false,
 		"created_at": mr.CreatedAt.UTC().Format(gitlabTime), "updated_at": mr.UpdatedAt.UTC().Format(gitlabTime),
 		"author":  map[string]any{"id": 1, "username": "root", "name": "Administrator", "state": "active"},
-		"web_url": "http://" + r.Host + "/" + p.Path + "/-/merge_requests/" + strconv.Itoa(mr.IID),
+		"web_url": baseURL(r) + "/" + p.Path + "/-/merge_requests/" + strconv.Itoa(mr.IID),
 	}
 }
 

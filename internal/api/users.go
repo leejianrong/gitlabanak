@@ -6,7 +6,7 @@ import "net/http"
 func userJSON(r *http.Request) map[string]any {
 	return map[string]any{
 		"id": 1, "username": "root", "name": "Administrator", "state": "active", "is_admin": true,
-		"avatar_url": "", "web_url": "http://" + r.Host + "/root",
+		"avatar_url": "", "web_url": baseURL(r) + "/root",
 	}
 }
 

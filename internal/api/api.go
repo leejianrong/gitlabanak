@@ -3,11 +3,13 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path"
 	"runtime/debug"
 	"slices"
@@ -49,6 +51,7 @@ type Config struct {
 	SavePath                        func(id int, path string) error // keeps a project's clone path across restarts
 	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
 	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
+	ExternalURL                     string                          // scheme and host clients reach us on (behind a TLS proxy); empty means http plus the Host header
 	MaxArtifactBytes, MaxTraceBytes int64                           // per job; 0 means GitLab's default of 100 MiB
 }
 
@@ -67,6 +70,7 @@ type Server struct {
 	now      func() time.Time
 	newToken func() string
 	registry runners
+	external *url.URL // parsed Config.ExternalURL, or nil
 	patterns []string // every route registered, for the route-walking test
 }
 
@@ -94,6 +98,13 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	}
 	if s.newToken == nil {
 		s.newToken = randomToken
+	}
+	if cfg.ExternalURL != "" {
+		u, err := url.Parse(cfg.ExternalURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
+			return nil, nil, fmt.Errorf("GITLAB_EXTERNAL_URL must be a scheme and host such as https://git.example.com, got %q", cfg.ExternalURL)
+		}
+		s.external = u
 	}
 	if err := s.load(); err != nil {
 		return nil, nil, err
@@ -168,7 +179,31 @@ func build(cfg Config) (*Server, http.Handler, error) {
 		}
 	})
 	s.patterns = mux.patterns
-	return s, recoverPanics(s.record(s.auth(mux))), nil
+	return s, recoverPanics(s.record(s.public(s.auth(mux)))), nil
+}
+
+type schemeKey struct{}
+
+// baseURL is how a client reaches us: the external URL when one is set, else http plus the Host header.
+func baseURL(r *http.Request) string { return scheme(r) + "://" + r.Host }
+
+func scheme(r *http.Request) string {
+	if sc, ok := r.Context().Value(schemeKey{}).(string); ok {
+		return sc
+	}
+	return "http"
+}
+
+// public makes every handler see the external host and scheme, so absolute URLs are right behind a proxy.
+func (s *Server) public(next http.Handler) http.Handler {
+	if s.external == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(context.WithValue(r.Context(), schemeKey{}, s.external.Scheme))
+		r.Host = s.external.Host
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) project(w http.ResponseWriter, r *http.Request) *Project {

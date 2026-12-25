@@ -179,7 +179,7 @@ func (s *Server) pipelineJSON(r *http.Request, p *Project, pl *Pipeline, full bo
 	out := map[string]any{
 		"id": pl.ID, "iid": pl.IID, "project_id": pl.ProjectID, "sha": pl.SHA, "ref": pl.Ref, "name": pl.Name,
 		"status": pl.Status, "source": pl.Source, "created_at": t, "updated_at": t,
-		"web_url": "http://" + r.Host + "/" + p.Path + "/-/pipelines/" + strconv.Itoa(pl.ID),
+		"web_url": baseURL(r) + "/" + p.Path + "/-/pipelines/" + strconv.Itoa(pl.ID),
 	}
 	if full {
 		var yamlErrors any
@@ -204,7 +204,7 @@ func jobJSON(r *http.Request, p *Project, pl *Pipeline, j *PipelineJob) map[stri
 		"coverage": nil, "allow_failure": j.AllowFailure, "created_at": t, "started_at": stamp(j.StartedAt), "finished_at": stamp(j.FinishedAt),
 		"duration": duration(j), "queued_duration": nil, "user": nil,
 		"pipeline": map[string]any{"id": pl.ID, "project_id": pl.ProjectID, "ref": pl.Ref, "sha": pl.SHA, "status": pl.Status},
-		"web_url":  "http://" + r.Host + "/" + p.Path + "/-/jobs/" + strconv.Itoa(j.ID),
+		"web_url":  baseURL(r) + "/" + p.Path + "/-/jobs/" + strconv.Itoa(j.ID),
 		"needs":    needs, // not in GitLab's jobs API; lets tests see the dependency graph
 	}
 }

@@ -55,6 +55,7 @@ func run() error {
 		MaxArtifactBytes: maxArtifact,
 		MaxTraceBytes:    maxTrace,
 		TemplatesDir:     os.Getenv("GITLAB_TEMPLATES_DIR"),
+		ExternalURL:      os.Getenv("GITLAB_EXTERNAL_URL"),
 		Default:          api.ProjectSpec{ID: id, Path: env("GITLAB_DEFAULT_PROJECT_PATH", "group/project"), DefaultBranch: branch},
 		NewStore:         func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
 	}
