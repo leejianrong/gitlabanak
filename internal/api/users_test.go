@@ -1,6 +1,16 @@
 package api
 
-import "testing"
+import (
+	"fmt"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/leejianrong/gitlabanak/internal/accounts"
+	"github.com/leejianrong/gitlabanak/internal/db"
+	"github.com/leejianrong/gitlabanak/internal/gitstore"
+)
 
 func TestCurrentUserAndLookupByUsername(t *testing.T) {
 	srv, _ := fileServer(t)
@@ -19,5 +29,78 @@ func TestCurrentUserAndLookupByUsername(t *testing.T) {
 	}
 	if _, all := list(t, srv.URL+"/api/v4/users"); len(all) != 1 {
 		t.Errorf("all: %v", all)
+	}
+}
+
+func serviceServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	d, err := db.Open(filepath.Join(t.TempDir(), "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	users := accounts.New(d, nil, nil)
+	if err := users.EnsureRoot(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h, err := New(Config{
+		Token: token, Users: users,
+		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		NewStore: func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestServiceModeUsers(t *testing.T) {
+	srv := serviceServer(t)
+	code, me := get(t, srv.URL+"/api/v4/user", auth)
+	if code != 200 || me["username"] != "root" || me["created_at"] == nil {
+		t.Fatalf("/user: %d %v", code, me)
+	}
+	code, ana := do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"ana","email":"ana@example.com","password":"correct horse"}`)
+	if code != 201 || ana["id"] != float64(2) || ana["state"] != "active" || ana["is_admin"] != false {
+		t.Fatalf("create: %d %v", code, ana)
+	}
+	if strings.Contains(fmt.Sprint(ana), "correct horse") || ana["password"] != nil {
+		t.Fatalf("response leaks the password: %v", ana)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"Ana"}`); code != 409 {
+		t.Errorf("duplicate: %d", code)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"b","password":"short"}`); code != 400 {
+		t.Errorf("weak password: %d", code)
+	}
+	if _, all := list(t, srv.URL+"/api/v4/users"); len(all) != 2 {
+		t.Errorf("list: %v", all)
+	}
+	if code, got := get(t, srv.URL+"/api/v4/users/2", auth); code != 200 || got["username"] != "ana" {
+		t.Errorf("get: %d %v", code, got)
+	}
+	if code, _ := get(t, srv.URL+"/api/v4/users/9", auth); code != 404 {
+		t.Errorf("unknown: %d", code)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users/2/block", auth, ""); code != 201 {
+		t.Errorf("block: %d", code)
+	}
+	if _, got := get(t, srv.URL+"/api/v4/users/2", auth); got["state"] != "blocked" {
+		t.Errorf("after block: %v", got)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users/1/block", auth, ""); code != 400 {
+		t.Errorf("blocking root: %d", code)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users/2/unblock", auth, ""); code != 201 {
+		t.Errorf("unblock: %d", code)
+	}
+}
+
+func TestDoubleHasNoUserManagement(t *testing.T) {
+	srv, _ := fileServer(t)
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"ana"}`); code != 501 {
+		t.Errorf("create in the double: %d", code)
 	}
 }

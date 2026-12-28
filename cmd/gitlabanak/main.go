@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leejianrong/gitlabanak/internal/accounts"
 	"github.com/leejianrong/gitlabanak/internal/api"
 	"github.com/leejianrong/gitlabanak/internal/db"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
@@ -73,6 +74,10 @@ func run() error {
 	}
 	if database != nil {
 		defer func() { _ = database.Close() }()
+		cfg.Users = accounts.New(database, nil, nil)
+		if err := cfg.Users.EnsureRoot(context.Background()); err != nil {
+			return err
+		}
 	}
 	handler, err := api.New(cfg)
 	if err != nil {
