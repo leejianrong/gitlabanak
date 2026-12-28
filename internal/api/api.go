@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/leejianrong/gitlabanak/internal/accounts"
 	"github.com/leejianrong/gitlabanak/internal/errs"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
 )
@@ -52,6 +53,7 @@ type Config struct {
 	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
 	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
 	ExternalURL                     string                          // scheme and host clients reach us on (behind a TLS proxy); empty means http plus the Host header
+	Users                           *accounts.Store                 // service mode only; nil means the test double's one fixed user
 	MaxArtifactBytes, MaxTraceBytes int64                           // per job; 0 means GitLab's default of 100 MiB
 }
 
@@ -124,6 +126,10 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	})
 	mux.HandleFunc("GET /api/v4/user", s.currentUser)
 	mux.HandleFunc("GET /api/v4/users", s.listUsers)
+	mux.HandleFunc("POST /api/v4/users", s.createUser)
+	mux.HandleFunc("GET /api/v4/users/{id}", s.getUser)
+	mux.HandleFunc("POST /api/v4/users/{id}/block", s.blockUser)
+	mux.HandleFunc("POST /api/v4/users/{id}/unblock", s.unblockUser)
 	mux.HandleFunc("GET /api/v4/projects", s.listProjects)
 	mux.HandleFunc("GET /api/v4/projects/{id}", s.getProject)
 	const files = "/api/v4/projects/{id}/repository/files/{path...}"
