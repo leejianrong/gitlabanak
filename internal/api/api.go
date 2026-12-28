@@ -127,7 +127,9 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	}
 	mux := &router{ServeMux: http.NewServeMux()}
 	if s.cfg.Users != nil {
-		mux.wrap = s.guard
+		mux.wrap = func(pattern string, h http.HandlerFunc) http.HandlerFunc {
+			return s.audit(pattern, s.guard(pattern, h))
+		}
 	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -156,6 +158,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	}
 	mux.HandleFunc("POST /api/v4/projects/{id}/runners/reset_registration_token", s.resetProjectRegistration)
 	mux.HandleFunc("POST /api/v4/groups/{id}/runners/reset_registration_token", s.resetGroupRegistration)
+	mux.HandleFunc("GET /api/v4/audit_events", s.listAudit)
 	mux.HandleFunc("GET /api/v4/projects", s.listProjects)
 	mux.HandleFunc("GET /api/v4/projects/{id}", s.getProject)
 	const files = "/api/v4/projects/{id}/repository/files/{path...}"

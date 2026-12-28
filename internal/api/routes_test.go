@@ -117,6 +117,8 @@ func serviceBuild(t *testing.T) (*Server, http.Handler, *accounts.Store) {
 	t.Cleanup(func() { _ = d.Close() })
 	users := accounts.New(d, nil, nil)
 	_ = users.EnsureRoot(t.Context())
+	_, _, _ = users.CreateToken(t.Context(), 1, "spare", nil) // walks revoke token 1; the bootstrap token must not be it
+	_ = users.EnsureToken(t.Context(), 1, "bootstrap", token, []string{"api"})
 	s, h, err := build(Config{
 		Token: token, Users: users,
 		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
