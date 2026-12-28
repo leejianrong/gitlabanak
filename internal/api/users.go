@@ -30,15 +30,10 @@ func userJSON(r *http.Request, u accounts.User) map[string]any {
 	return out
 }
 
-// currentUser is root until personal access tokens (GIT-68) say who is calling.
 func (s *Server) currentUser(w http.ResponseWriter, r *http.Request) {
 	u := doubleUser
-	if s.cfg.Users != nil {
-		var err error
-		if u, err = s.cfg.Users.Get(r.Context(), doubleUser.ID); err != nil {
-			errs.Internal(err.Error()).Write(w)
-			return
-		}
+	if p, ok := caller(r); ok {
+		u = p.user
 	}
 	writeJSON(w, http.StatusOK, userJSON(r, u))
 }

@@ -78,6 +78,10 @@ func run() error {
 		if err := cfg.Users.EnsureRoot(context.Background()); err != nil {
 			return err
 		}
+		// GITLAB_PRIVATE_TOKEN becomes root's first token; after that it is revoked like any other.
+		if err := cfg.Users.EnsureToken(context.Background(), 1, "bootstrap", token, []string{"api"}); err != nil {
+			return err
+		}
 	}
 	handler, err := api.New(cfg)
 	if err != nil {
