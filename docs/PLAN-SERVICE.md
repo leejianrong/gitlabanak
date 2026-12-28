@@ -59,7 +59,7 @@ A full GitLab clone, a pixel copy of GitLab's web UI, container and package regi
 
 Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=service`), so the test double's defaults, speed and deterministic commit ids don't change (Q37).
 
-**S1: Safe to expose (gaps 1 to 3).**
+**S1: Safe to expose (gaps 1 to 3). Done (GIT-64 to GIT-77).**
 - Users with local passwords, personal access tokens (stored hashed, scoped), instance admin vs member. Identities are a separate table keyed by (provider, subject), so adding OIDC later is a new login method and not a schema change.
 - Groups and project membership with roles (guest, reporter, developer, maintainer, owner) enforced on every route and on git push.
 - Runner registration tokens and per-runner auth tokens, replacing "any token".

@@ -7,6 +7,7 @@ services:
     image: ${GITLABANAK_IMAGE:-ghcr.io/leejianrong/gitlabanak:0.5.0}
     restart: unless-stopped
     environment:
+      GITLAB_MODE: service
       GITLAB_PRIVATE_TOKEN: ${GITLAB_PRIVATE_TOKEN:?set a long random token in .env}
       GITLAB_EXTERNAL_URL: https://${GITLABANAK_HOST:?set the host name in .env}
       GITLAB_DATA_DIR: /data
