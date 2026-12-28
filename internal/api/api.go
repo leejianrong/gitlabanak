@@ -133,6 +133,19 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	mux.HandleFunc("DELETE /api/v4/personal_access_tokens/{id}", s.revokeToken)
 	mux.HandleFunc("POST /api/v4/users/{id}/block", s.blockUser)
 	mux.HandleFunc("POST /api/v4/users/{id}/unblock", s.unblockUser)
+	mux.HandleFunc("POST /api/v4/groups", s.createGroup)
+	mux.HandleFunc("GET /api/v4/groups", s.listGroups)
+	mux.HandleFunc("GET /api/v4/groups/{id}", s.getGroup)
+	for _, scope := range []struct {
+		prefix string
+		h      http.HandlerFunc
+	}{{"groups", s.groupMembers}, {"projects", s.projectMembers}} {
+		base := "/api/v4/" + scope.prefix + "/{id}/members"
+		mux.HandleFunc("GET "+base, scope.h)
+		mux.HandleFunc("POST "+base, scope.h)
+		mux.HandleFunc("PUT "+base+"/{uid}", scope.h)
+		mux.HandleFunc("DELETE "+base+"/{uid}", scope.h)
+	}
 	mux.HandleFunc("GET /api/v4/projects", s.listProjects)
 	mux.HandleFunc("GET /api/v4/projects/{id}", s.getProject)
 	const files = "/api/v4/projects/{id}/repository/files/{path...}"
