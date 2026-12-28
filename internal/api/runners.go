@@ -310,6 +310,21 @@ func (s *Server) jobFor(r *http.Request, token string) *jobRef {
 	return ref
 }
 
+// jobAuth finds the job the token belongs to and answers 403 if there is none. In service mode a
+// job's token stops working when the job stops running (401), except for the statuses in also.
+func (s *Server) jobAuth(w http.ResponseWriter, r *http.Request, token string, also ...string) *jobRef {
+	ref := s.jobFor(r, token)
+	switch {
+	case ref == nil:
+		forbidden(w)
+	case s.cfg.Users != nil && ref.job.Status != "running" && !slices.Contains(also, ref.job.Status):
+		errs.Unauthorized.Write(w)
+	default:
+		return ref
+	}
+	return nil
+}
+
 func jobToken(r *http.Request) string {
 	if t := r.Header.Get("JOB-TOKEN"); t != "" {
 		return t
@@ -327,9 +342,8 @@ func (s *Server) patchTrace(w http.ResponseWriter, r *http.Request) {
 	chunk, _ := io.ReadAll(r.Body)
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	ref := s.jobFor(r, jobToken(r))
+	ref := s.jobAuth(w, r, jobToken(r), "canceled") // a cancelled job's runner still reads its status here
 	if ref == nil {
-		forbidden(w)
 		return
 	}
 	j := ref.job
@@ -377,9 +391,8 @@ func (s *Server) updateJob(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&in)
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	ref := s.jobFor(r, in.Token)
+	ref := s.jobAuth(w, r, in.Token)
 	if ref == nil {
-		forbidden(w)
 		return
 	}
 	j := ref.job
@@ -416,9 +429,8 @@ func (s *Server) uploadArtifacts(w http.ResponseWriter, r *http.Request) {
 	}
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	ref := s.jobFor(r, jobToken(r))
+	ref := s.jobAuth(w, r, jobToken(r))
 	if ref == nil {
-		forbidden(w)
 		return
 	}
 	ref.job.Artifact = &Artifact{Filename: hdr.Filename, Data: data}
@@ -444,16 +456,16 @@ func (s *Server) downloadArtifacts(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(ref.job.Artifact.Data)
 }
 
-// runningJobToken reports whether token belongs to a job that is running now.
-func (s *Server) runningJobToken(token string) bool {
+// runningJob returns the project of the job that token belongs to, if that job is running now.
+func (s *Server) runningJob(token string) *Project {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 	for _, r := range s.jobIndex {
 		if r.job.Status == "running" && subtle.ConstantTimeCompare([]byte(r.job.Token), []byte(token)) == 1 {
-			return true
+			return r.project
 		}
 	}
-	return false
+	return nil
 }
 
 func (s *Server) projectJob(w http.ResponseWriter, r *http.Request) *jobRef {

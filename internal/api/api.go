@@ -318,6 +318,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 
 type principalKey struct{}
 
+// jobProjectKey carries the project of a running job whose token authenticated a git request.
+type jobProjectKey struct{}
+
 // principal is who a service-mode request is acting as, and what its token allows.
 type principal struct {
 	user   accounts.User
@@ -334,8 +337,9 @@ func (s *Server) authenticate(r *http.Request) (*http.Request, bool) {
 	}
 	if _, pass, ok := r.BasicAuth(); ok { // git: any username, the token as password
 		got = pass
-		if strings.Contains(r.URL.Path, ".git/") && s.runningJobToken(pass) {
-			return r, true // a runner cloning with gitlab-ci-token:<job token>
+		if job := s.runningJob(pass); job != nil && strings.Contains(r.URL.Path, ".git/") {
+			// a runner cloning with gitlab-ci-token:<job token>; in service mode only its own project
+			return r.WithContext(context.WithValue(r.Context(), jobProjectKey{}, job)), true
 		}
 	}
 	if s.cfg.Users == nil {
