@@ -2,6 +2,8 @@ package api
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -102,5 +104,21 @@ func TestDoubleHasNoUserManagement(t *testing.T) {
 	srv, _ := fileServer(t)
 	if code, _ := do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"ana"}`); code != 501 {
 		t.Errorf("create in the double: %d", code)
+	}
+}
+
+func TestRequestLogNeverHoldsAPassword(t *testing.T) {
+	srv := serviceServer(t)
+	do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"ana","password":"correct horse"}`)
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", srv.URL+"/_admin/requests", nil)
+	req.Header.Set("PRIVATE-TOKEN", token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), "/api/v4/users") || strings.Contains(string(b), "correct horse") {
+		t.Fatalf("request log: %s", b)
 	}
 }

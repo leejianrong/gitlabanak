@@ -87,7 +87,11 @@ func (s *Server) record(next http.Handler) http.Handler {
 			}
 			return strings.ReplaceAll(v, s.cfg.Token, redacted)
 		}
-		s.log.add(loggedRequest{Method: r.Method, Path: clean(r.URL.Path), Query: clean(r.URL.RawQuery), Body: clean(string(body))})
+		logged := clean(string(body))
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v4/users" {
+			logged = redacted // carries a password
+		}
+		s.log.add(loggedRequest{Method: r.Method, Path: clean(r.URL.Path), Query: clean(r.URL.RawQuery), Body: logged})
 		next.ServeHTTP(w, r)
 	})
 }
