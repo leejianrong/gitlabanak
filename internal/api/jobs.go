@@ -128,10 +128,10 @@ func deriveStatus(jobs []*PipelineJob) string {
 }
 
 // claim hands the oldest pending job to a runner. Callers hold s.runMu.
-func (s *Server) claim(runner int) *jobRef {
+func (s *Server) claim(runner int, may func(*Project) bool) *jobRef {
 	var best *jobRef
 	for _, r := range s.jobIndex {
-		if r.job.Status == "pending" && (best == nil || r.job.ID < best.job.ID) {
+		if r.job.Status == "pending" && may(r.project) && (best == nil || r.job.ID < best.job.ID) {
 			best = r
 		}
 	}

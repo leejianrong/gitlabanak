@@ -4,9 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -33,11 +31,10 @@ func hashToken(plain string) []byte {
 
 // CreateToken makes a token for a user and returns it with its plain text, which is not stored.
 func (s *Store) CreateToken(ctx context.Context, userID int, name string, scopes []string) (Token, string, error) {
-	buf := make([]byte, 20) // 160 bits
-	if _, err := io.ReadFull(s.rand, buf); err != nil {
+	plain, err := s.newSecret("glpat-")
+	if err != nil {
 		return Token{}, "", err
 	}
-	plain := "glpat-" + hex.EncodeToString(buf)
 	t, err := s.addToken(ctx, userID, name, plain, scopes)
 	return t, plain, err
 }

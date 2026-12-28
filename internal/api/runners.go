@@ -48,17 +48,27 @@ func (r *runners) id(token string) int {
 	return r.ids[token]
 }
 
-func runnerToken(r *http.Request) string {
+func runnerBody(r *http.Request) (token, description string) {
 	var in struct {
-		Token string `json:"token"`
+		Token       string `json:"token"`
+		Description string `json:"description"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
-	return in.Token
+	return in.Token, in.Description
+}
+
+func runnerToken(r *http.Request) string {
+	t, _ := runnerBody(r)
+	return t
 }
 
 // registerRunner serves POST /runners (registration) and POST /runners/verify.
 func (s *Server) registerRunner(status int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Users != nil {
+			s.serviceRunner(w, r, status == http.StatusCreated)
+			return
+		}
 		tok := runnerToken(r)
 		if tok == "" {
 			writeJSON(w, http.StatusForbidden, map[string]string{"message": "403 Forbidden"})
@@ -68,7 +78,11 @@ func (s *Server) registerRunner(status int) http.HandlerFunc {
 	}
 }
 
-func (s *Server) unregisterRunner(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) unregisterRunner(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Users != nil {
+		s.serviceUnregister(w, r)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -79,8 +93,17 @@ func (s *Server) requestJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "403 Forbidden"})
 		return
 	}
+	id, may := s.registry.id(tok), func(*Project) bool { return true }
+	if s.cfg.Users != nil {
+		run, err := s.cfg.Users.RunnerByToken(r.Context(), tok)
+		if err != nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"message": "403 Forbidden"})
+			return
+		}
+		id, may = run.ID, func(p *Project) bool { return run.May(p.ID, p.Path) }
+	}
 	s.runMu.Lock()
-	ref := s.claim(s.registry.id(tok))
+	ref := s.claim(id, may)
 	var payload map[string]any
 	if ref != nil {
 		payload = s.jobPayload(r, ref)
