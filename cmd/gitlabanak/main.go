@@ -53,7 +53,23 @@ func run() error {
 	if err != nil {
 		return &configError{"GITLAB_MAX_TRACE_BYTES must be an integer"}
 	}
+	service := env("GITLAB_MODE", "double") == "service"
+	ratePerToken, ratePerIP := 0, 0 // the double has no limit; service mode defaults to 600 and 3000 a minute
+	if service {
+		ratePerToken, ratePerIP = 600, 3000
+	}
+	for name, dst := range map[string]*int{"GITLAB_RATE_PER_TOKEN": &ratePerToken, "GITLAB_RATE_PER_IP": &ratePerIP} {
+		if v := os.Getenv(name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return &configError{name + " must be a number of requests per minute, 0 for no limit"}
+			}
+			*dst = n
+		}
+	}
 	cfg := api.Config{
+		RatePerToken:     ratePerToken,
+		RatePerIP:        ratePerIP,
 		Token:            token,
 		MaxArtifactBytes: maxArtifact,
 		MaxTraceBytes:    maxTrace,

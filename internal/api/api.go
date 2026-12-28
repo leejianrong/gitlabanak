@@ -53,6 +53,7 @@ type Config struct {
 	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
 	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
 	ExternalURL                     string                          // scheme and host clients reach us on (behind a TLS proxy); empty means http plus the Host header
+	RatePerToken, RatePerIP         int                             // requests a minute for each token and each client address; 0 means no limit
 	Users                           *accounts.Store                 // service mode only; nil means the test double's one fixed user
 	MaxArtifactBytes, MaxTraceBytes int64                           // per job; 0 means GitLab's default of 100 MiB
 }
@@ -210,7 +211,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 		}
 	})
 	s.patterns = mux.patterns
-	return s, recoverPanics(s.record(s.public(s.auth(mux)))), nil
+	return s, recoverPanics(s.limit(s.record(s.public(s.auth(mux))))), nil
 }
 
 type schemeKey struct{}
