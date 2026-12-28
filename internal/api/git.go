@@ -68,18 +68,19 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) bool {
 
 // mayUseRepo is the service-mode check for git over HTTP: cloning needs reporter, pushing developer.
 // A project the caller has no role on does not exist as far as git is told. A request with no
-// signed-in user is a CI job's token, which may clone but never push.
+// signed-in user is a CI job's token, which may clone its own project and never push.
 func (s *Server) mayUseRepo(w http.ResponseWriter, r *http.Request, p *Project, service string) bool {
 	if s.cfg.Users == nil {
 		return true
 	}
 	push := service == gitstore.ReceivePack
 	who, ok := caller(r)
-	if !ok {
-		if push {
-			http.Error(w, "a job token cannot push", http.StatusForbidden)
+	if !ok { // a running job's token: its own project, fetch only
+		if job, _ := r.Context().Value(jobProjectKey{}).(*Project); job != p || push {
+			http.Error(w, "a job token reaches only its own project, and cannot push", http.StatusForbidden)
+			return false
 		}
-		return !push
+		return true
 	}
 	level, err := s.cfg.Users.Role(r.Context(), who.user, p.ID, p.Path)
 	need := accounts.Reporter
