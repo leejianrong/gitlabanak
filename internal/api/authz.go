@@ -11,7 +11,10 @@ import (
 // guard wraps a route in service mode with the role it needs. A route with no rule below needs
 // an instance admin, so a route added later fails closed until someone gives it a rule.
 func (s *Server) guard(pattern string, h http.HandlerFunc) http.HandlerFunc {
-	method, path, _ := strings.Cut(pattern, " ")
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok { // a pattern with no method, such as the "/" catch-all
+		method, path = "", pattern
+	}
 	switch {
 	case path == "/health", path == "/", isRunnerRoute(path), strings.Contains(path, "/members"):
 		return h // no token needed; git (GIT-71) and runners (GIT-72) have their own checks; members check inline

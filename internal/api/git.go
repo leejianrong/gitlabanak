@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/leejianrong/gitlabanak/internal/accounts"
 	"github.com/leejianrong/gitlabanak/internal/errs"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
 )
@@ -36,6 +37,9 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "repository not found", http.StatusNotFound)
 		return true
 	}
+	if !s.mayUseRepo(w, r, p, service) {
+		return true
+	}
 	w.Header().Set("Cache-Control", "no-cache")
 	if rest == "info/refs" {
 		w.Header().Set("Content-Type", "application/x-"+service+"-advertisement")
@@ -60,6 +64,39 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) bool {
 		errs.Internal(err.Error()).Write(w)
 	}
 	return true
+}
+
+// mayUseRepo is the service-mode check for git over HTTP: cloning needs reporter, pushing developer.
+// A project the caller has no role on does not exist as far as git is told. A request with no
+// signed-in user is a CI job's token, which may clone but never push.
+func (s *Server) mayUseRepo(w http.ResponseWriter, r *http.Request, p *Project, service string) bool {
+	if s.cfg.Users == nil {
+		return true
+	}
+	push := service == gitstore.ReceivePack
+	who, ok := caller(r)
+	if !ok {
+		if push {
+			http.Error(w, "a job token cannot push", http.StatusForbidden)
+		}
+		return !push
+	}
+	level, err := s.cfg.Users.Role(r.Context(), who.user, p.ID, p.Path)
+	need := accounts.Reporter
+	if push {
+		need = accounts.Developer
+	}
+	switch {
+	case err != nil:
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	case level == 0:
+		http.Error(w, "repository not found", http.StatusNotFound)
+	case level < need:
+		http.Error(w, "forbidden", http.StatusForbidden)
+	default:
+		return true
+	}
+	return false
 }
 
 func (s *Server) projectByPath(path string) *Project {

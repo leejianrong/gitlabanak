@@ -74,3 +74,44 @@ func projectsSeenBy(t *testing.T, base string, hdr map[string]string) int {
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	return len(out)
 }
+
+func TestGitOverHTTPFollowsRoles(t *testing.T) {
+	srv := serviceServer(t)
+	guestID, guest := asUser(t, srv.URL, "gus")
+	devID, dev := asUser(t, srv.URL, "dev")
+	_, stranger := asUser(t, srv.URL, "str")
+	for id, level := range map[int]int{guestID: 10, devID: 30} {
+		do(t, "POST", srv.URL+"/api/v4/projects/100/members", auth, fmt.Sprintf(`{"user_id":%d,"access_level":%d}`, id, level))
+	}
+	status := func(hdr map[string]string, service string) int {
+		req, _ := http.NewRequestWithContext(t.Context(), "GET", srv.URL+"/group/project.git/info/refs?service="+service, nil)
+		req.SetBasicAuth("anyone", hdr["PRIVATE-TOKEN"]) // git sends the token as the password
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, c := range []struct {
+		who     string
+		hdr     map[string]string
+		service string
+		want    int
+	}{
+		{"stranger clone", stranger, "git-upload-pack", 404},
+		{"stranger push", stranger, "git-receive-pack", 404},
+		{"guest clone", guest, "git-upload-pack", 403},
+		{"guest push", guest, "git-receive-pack", 403},
+		{"developer clone", dev, "git-upload-pack", 200},
+		{"developer push", dev, "git-receive-pack", 200},
+		{"admin push", auth, "git-receive-pack", 200},
+	} {
+		if got := status(c.hdr, c.service); got != c.want {
+			t.Errorf("%s: %d, want %d", c.who, got, c.want)
+		}
+	}
+	if got := status(map[string]string{"PRIVATE-TOKEN": "nope"}, "git-upload-pack"); got != 401 {
+		t.Errorf("bad token: %d", got)
+	}
+}
