@@ -78,19 +78,38 @@ func TestRoutesThatAnswerWithoutAValidToken(t *testing.T) {
 }
 
 // What a signed-in user with no role anywhere may do in service mode. Everything else must refuse.
-// The runner routes still take any token (GIT-72 and GIT-73), and git over HTTP is GIT-71.
 var openToAnyUser = []string{
-	"DELETE /api/v4/runners", "GET /api/v4/jobs/1/artifacts", "GET /health", "PATCH /api/v4/jobs/1/trace",
-	"POST /api/v4/jobs/1/artifacts", "POST /api/v4/jobs/request", "POST /api/v4/runners", "POST /api/v4/runners/verify",
-	"PUT /api/v4/jobs/1",
-	"GET /api/v4/user", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
+	"GET /health", "GET /api/v4/user", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
 	"GET /api/v4/personal_access_tokens", "POST /api/v4/groups", "POST /api/v4/users/1/personal_access_tokens",
 	"POST /api/v4/ci/lint", "DELETE /api/v4/personal_access_tokens/1",
 }
 
+// In service mode only /health answers a caller with no credentials or a made-up one. The runner
+// routes take their token from the body, so the probe sends one there too.
+func TestServiceModeHasNoOpenRoutes(t *testing.T) {
+	s, h, _ := serviceBuild(t)
+	for _, p := range s.patterns {
+		if p == "/" || p == "GET /health" {
+			continue
+		}
+		probe := wildcard.ReplaceAllString(strings.Replace(p, "projects/{id}", "projects/100", 1), "1")
+		method, path, _ := strings.Cut(probe, " ")
+		for _, hdr := range []http.Header{{}, {"Private-Token": {"made-up"}, "Job-Token": {"made-up"}}} {
+			req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(`{"token":"made-up"}`))
+			req.Header = hdr.Clone()
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code/100 == 2 {
+				t.Errorf("%s answered %d to %v", probe, rec.Code, hdr)
+			}
+		}
+	}
+}
+
 // A user who belongs to nothing gets no further than the list above: every other route answers 401, 403,
 // 404 or 501, never a success. This is the walk that keeps a new route from shipping unguarded.
-func TestServiceModeRoutesRefuseAUserWithNoRole(t *testing.T) {
+func serviceBuild(t *testing.T) (*Server, http.Handler, *accounts.Store) {
+	t.Helper()
 	d, err := db.Open(filepath.Join(t.TempDir(), "x.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -98,9 +117,6 @@ func TestServiceModeRoutesRefuseAUserWithNoRole(t *testing.T) {
 	t.Cleanup(func() { _ = d.Close() })
 	users := accounts.New(d, nil, nil)
 	_ = users.EnsureRoot(t.Context())
-	nobody, _ := users.Create(t.Context(), accounts.NewUser{Username: "nobody"})
-	_, _, _ = users.CreateToken(t.Context(), nobody.ID, "spare", nil) // the walk revokes token 1, so it must not be the one in use
-	_, plain, _ := users.CreateToken(t.Context(), nobody.ID, "t", nil)
 	s, h, err := build(Config{
 		Token: token, Users: users,
 		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
@@ -109,6 +125,14 @@ func TestServiceModeRoutesRefuseAUserWithNoRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return s, h, users
+}
+
+func TestServiceModeRoutesRefuseAUserWithNoRole(t *testing.T) {
+	s, h, users := serviceBuild(t)
+	nobody, _ := users.Create(t.Context(), accounts.NewUser{Username: "nobody"})
+	_, _, _ = users.CreateToken(t.Context(), nobody.ID, "spare", nil) // the walk revokes token 1, so it must not be the one in use
+	_, plain, _ := users.CreateToken(t.Context(), nobody.ID, "t", nil)
 	var wrong []string
 	for _, p := range s.patterns {
 		if p == "/" {

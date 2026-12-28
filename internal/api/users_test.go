@@ -36,6 +36,13 @@ func TestCurrentUserAndLookupByUsername(t *testing.T) {
 
 func serviceServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	srv, _ := serviceServerWithStore(t)
+	return srv
+}
+
+func serviceServerWithStore(t *testing.T) (*httptest.Server, *gitstore.Store) {
+	t.Helper()
+	var st *gitstore.Store
 	d, err := db.Open(filepath.Join(t.TempDir(), "x.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -50,15 +57,19 @@ func serviceServer(t *testing.T) *httptest.Server {
 	}
 	h, err := New(Config{
 		Token: token, Users: users,
-		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
-		NewStore: func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
+		Default: ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		NewStore: func(_ int, branch string) (*gitstore.Store, error) {
+			var err error
+			st, err = gitstore.New(branch)
+			return st, err
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, st
 }
 
 func TestServiceModeUsers(t *testing.T) {
