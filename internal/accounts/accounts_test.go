@@ -1,8 +1,8 @@
 package accounts
 
 import (
-	"bytes"
 	"errors"
+	mrand "math/rand"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,7 +19,7 @@ func newStore(t *testing.T) *Store {
 	}
 	t.Cleanup(func() { _ = d.Close() })
 	clock := func() time.Time { return time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC) }
-	return New(d, clock, bytes.NewReader(bytes.Repeat([]byte{7}, 1024)))
+	return New(d, clock, mrand.New(mrand.NewSource(1)))
 }
 
 func TestCreateGetListAndDuplicates(t *testing.T) {

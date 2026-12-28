@@ -128,6 +128,9 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	mux.HandleFunc("GET /api/v4/users", s.listUsers)
 	mux.HandleFunc("POST /api/v4/users", s.createUser)
 	mux.HandleFunc("GET /api/v4/users/{id}", s.getUser)
+	mux.HandleFunc("POST /api/v4/users/{id}/personal_access_tokens", s.createToken)
+	mux.HandleFunc("GET /api/v4/personal_access_tokens", s.listTokens)
+	mux.HandleFunc("DELETE /api/v4/personal_access_tokens/{id}", s.revokeToken)
 	mux.HandleFunc("POST /api/v4/users/{id}/block", s.blockUser)
 	mux.HandleFunc("POST /api/v4/users/{id}/unblock", s.unblockUser)
 	mux.HandleFunc("GET /api/v4/projects", s.listProjects)
@@ -273,16 +276,30 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" && !isRunnerRoute(r.URL.Path) && !s.validToken(r) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`) // git only sends credentials after a challenge
-			errs.Unauthorized.Write(w)
-			return
+		if r.URL.Path != "/health" && !isRunnerRoute(r.URL.Path) {
+			var ok bool
+			if r, ok = s.authenticate(r); !ok {
+				w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`) // git only sends credentials after a challenge
+				errs.Unauthorized.Write(w)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (s *Server) validToken(r *http.Request) bool {
+type principalKey struct{}
+
+// principal is who a service-mode request is acting as, and what its token allows.
+type principal struct {
+	user   accounts.User
+	scopes []string
+}
+
+// authenticate checks the request's token. In service mode it resolves a personal access
+// token to a user and scope and puts them in the context; in the double, only the one
+// configured token is valid.
+func (s *Server) authenticate(r *http.Request) (*http.Request, bool) {
 	got := r.Header.Get("PRIVATE-TOKEN")
 	if got == "" {
 		got = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -290,10 +307,41 @@ func (s *Server) validToken(r *http.Request) bool {
 	if _, pass, ok := r.BasicAuth(); ok { // git: any username, the token as password
 		got = pass
 		if strings.Contains(r.URL.Path, ".git/") && s.runningJobToken(pass) {
-			return true // a runner cloning with gitlab-ci-token:<job token>
+			return r, true // a runner cloning with gitlab-ci-token:<job token>
 		}
 	}
-	return subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.Token)) == 1
+	if s.cfg.Users == nil {
+		return r, subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.Token)) == 1
+	}
+	u, scopes, err := s.cfg.Users.Authenticate(r.Context(), got)
+	if err != nil || !scopeAllows(scopes, r) {
+		return r, false
+	}
+	return r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{u, scopes})), true
+}
+
+// scopeAllows maps a token's scopes to what a request does. A token that cannot do this gets 401.
+func scopeAllows(scopes []string, r *http.Request) bool {
+	read := r.Method == http.MethodGet || r.Method == http.MethodHead
+	git := strings.Contains(r.URL.Path, ".git/")
+	return slices.ContainsFunc(scopes, func(sc string) bool {
+		switch sc {
+		case "api":
+			return true
+		case "read_api":
+			return read && !git
+		case "read_repository":
+			return git && (read || strings.HasSuffix(r.URL.Path, "/git-upload-pack"))
+		case "write_repository":
+			return git
+		}
+		return false
+	})
+}
+
+func caller(r *http.Request) (principal, bool) {
+	p, ok := r.Context().Value(principalKey{}).(principal)
+	return p, ok
 }
 
 // recoverPanics keeps one bad request from taking the server down. Version 0.2.0

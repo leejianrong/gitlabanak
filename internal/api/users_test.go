@@ -45,6 +45,9 @@ func serviceServer(t *testing.T) *httptest.Server {
 	if err := users.EnsureRoot(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err := users.EnsureToken(t.Context(), 1, "bootstrap", token, []string{"api"}); err != nil {
+		t.Fatal(err)
+	}
 	h, err := New(Config{
 		Token: token, Users: users,
 		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
@@ -120,5 +123,46 @@ func TestRequestLogNeverHoldsAPassword(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	if !strings.Contains(string(b), "/api/v4/users") || strings.Contains(string(b), "correct horse") {
 		t.Fatalf("request log: %s", b)
+	}
+}
+
+func TestPersonalAccessTokens(t *testing.T) {
+	srv := serviceServer(t)
+	do(t, "POST", srv.URL+"/api/v4/users", auth, `{"username":"ana"}`)
+	code, ro := do(t, "POST", srv.URL+"/api/v4/users/1/personal_access_tokens", auth, `{"name":"ro","scopes":["read_api"]}`)
+	plain, _ := ro["token"].(string)
+	if code != 201 || plain == "" {
+		t.Fatalf("create: %d %v", code, ro)
+	}
+	readOnly := map[string]string{"PRIVATE-TOKEN": plain}
+	if code, me := get(t, srv.URL+"/api/v4/user", readOnly); code != 200 || me["username"] != "root" {
+		t.Fatalf("read with a read_api token: %d %v", code, me)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users", readOnly, `{"username":"eve"}`); code != 401 {
+		t.Errorf("a read-only token wrote: %d", code)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users/1/personal_access_tokens", auth, `{"scopes":["sudo"]}`); code != 400 {
+		t.Errorf("unknown scope: %d", code)
+	}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users/1/personal_access_tokens", map[string]string{"PRIVATE-TOKEN": plain}, `{}`); code != 401 {
+		t.Errorf("read_api minted a token: %d", code)
+	}
+	// An ordinary user: own tokens only.
+	_, mine := do(t, "POST", srv.URL+"/api/v4/users/2/personal_access_tokens", auth, `{"name":"mine"}`)
+	anaAuth := map[string]string{"PRIVATE-TOKEN": mine["token"].(string)}
+	if code, _ := do(t, "POST", srv.URL+"/api/v4/users/1/personal_access_tokens", anaAuth, `{}`); code != 403 {
+		t.Errorf("minting for someone else: %d", code)
+	}
+	if _, me := get(t, srv.URL+"/api/v4/user", anaAuth); me["username"] != "ana" {
+		t.Errorf("/user should be the caller: %v", me)
+	}
+	if code, _ := do(t, "DELETE", srv.URL+"/api/v4/personal_access_tokens/"+fmt.Sprint(int(mine["id"].(float64))), anaAuth, ""); code != 204 {
+		t.Errorf("revoke: %d", code)
+	}
+	if code, _ := get(t, srv.URL+"/api/v4/user", anaAuth); code != 401 {
+		t.Errorf("revoked token: %d", code)
+	}
+	if code, _ := get(t, srv.URL+"/api/v4/user", map[string]string{"PRIVATE-TOKEN": "nope"}); code != 401 {
+		t.Errorf("unknown token: %d", code)
 	}
 }
