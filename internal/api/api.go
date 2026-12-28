@@ -86,10 +86,14 @@ func New(cfg Config) (http.Handler, error) {
 type router struct {
 	*http.ServeMux
 	patterns []string
+	wrap     func(pattern string, h http.HandlerFunc) http.HandlerFunc // nil in the double
 }
 
 func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
 	r.patterns = append(r.patterns, pattern)
+	if r.wrap != nil {
+		h = r.wrap(pattern, h)
+	}
 	r.ServeMux.HandleFunc(pattern, h)
 }
 
@@ -121,6 +125,9 @@ func build(cfg Config) (*Server, http.Handler, error) {
 		return nil, nil, err
 	}
 	mux := &router{ServeMux: http.NewServeMux()}
+	if s.cfg.Users != nil {
+		mux.wrap = s.guard
+	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -278,6 +285,12 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.RUnlock()
+	if who, ok := caller(r); ok { // service mode: only projects the caller has a role on
+		match = slices.DeleteFunc(match, func(p *Project) bool {
+			level, err := s.cfg.Users.Role(r.Context(), who.user, p.ID, p.Path)
+			return err != nil || level == 0
+		})
+	}
 	slices.SortFunc(match, func(a, b *Project) int { return a.ID - b.ID })
 	from, to := paginate(w, r, len(match))
 	out := make([]map[string]any, 0, to-from)
