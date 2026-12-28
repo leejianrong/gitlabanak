@@ -3,11 +3,15 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/leejianrong/gitlabanak/internal/accounts"
+	"github.com/leejianrong/gitlabanak/internal/db"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
 )
 
@@ -73,7 +77,54 @@ func TestRoutesThatAnswerWithoutAValidToken(t *testing.T) {
 	}
 }
 
-// In service mode only /health may be open (GIT-70 and GIT-72). It stays skipped until the mode exists (GIT-66).
-func TestServiceModeHasNoOpenRoutes(t *testing.T) {
-	t.Skip("service mode arrives with GIT-66; then build the server in that mode and want []string{\"GET /health\"}")
+// What a signed-in user with no role anywhere may do in service mode. Everything else must refuse.
+// The runner routes still take any token (GIT-72 and GIT-73), and git over HTTP is GIT-71.
+var openToAnyUser = []string{
+	"DELETE /api/v4/runners", "GET /api/v4/jobs/1/artifacts", "GET /health", "PATCH /api/v4/jobs/1/trace",
+	"POST /api/v4/jobs/1/artifacts", "POST /api/v4/jobs/request", "POST /api/v4/runners", "POST /api/v4/runners/verify",
+	"PUT /api/v4/jobs/1",
+	"GET /api/v4/user", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
+	"GET /api/v4/personal_access_tokens", "POST /api/v4/groups", "POST /api/v4/users/1/personal_access_tokens",
+	"POST /api/v4/ci/lint", "DELETE /api/v4/personal_access_tokens/1",
+}
+
+// A user who belongs to nothing gets no further than the list above: every other route answers 401, 403,
+// 404 or 501, never a success. This is the walk that keeps a new route from shipping unguarded.
+func TestServiceModeRoutesRefuseAUserWithNoRole(t *testing.T) {
+	d, err := db.Open(filepath.Join(t.TempDir(), "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	users := accounts.New(d, nil, nil)
+	_ = users.EnsureRoot(t.Context())
+	nobody, _ := users.Create(t.Context(), accounts.NewUser{Username: "nobody"})
+	_, _, _ = users.CreateToken(t.Context(), nobody.ID, "spare", nil) // the walk revokes token 1, so it must not be the one in use
+	_, plain, _ := users.CreateToken(t.Context(), nobody.ID, "t", nil)
+	s, h, err := build(Config{
+		Token: token, Users: users,
+		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		NewStore: func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wrong []string
+	for _, p := range s.patterns {
+		if p == "/" {
+			continue
+		}
+		probe := wildcard.ReplaceAllString(strings.Replace(p, "projects/{id}", "projects/100", 1), "1") // 100 is the project that exists
+		method, path, _ := strings.Cut(probe, " ")
+		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader("{}"))
+		req.Header.Set("PRIVATE-TOKEN", plain)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code/100 == 2 && !slices.Contains(openToAnyUser, probe) {
+			wrong = append(wrong, probe+" -> "+strconv.Itoa(rec.Code))
+		}
+	}
+	if len(wrong) > 0 {
+		t.Errorf("a user with no role got through on:\n  %s", strings.Join(wrong, "\n  "))
+	}
 }
