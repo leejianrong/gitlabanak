@@ -28,7 +28,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	}
 	id, _ := strconv.Atoi(r.PathValue("id"))
 	if id != p.user.ID && !p.user.IsAdmin {
-		errs.Err{Status: http.StatusForbidden, Key: "message", Text: "403 Forbidden"}.Write(w)
+		errForbidden.Write(w)
 		return
 	}
 	var in struct {
