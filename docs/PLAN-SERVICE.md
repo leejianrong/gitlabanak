@@ -66,13 +66,13 @@ Each phase is releasable on its own. Service behaviour is opt-in (`GITLAB_MODE=s
 - Request and artifact size limits, rate limiting, an audit log of writes. TLS is the reverse proxy's job; we document Caddy and nginx rather than build it (lean).
 - Done when: an unauthenticated or under-privileged request gets GitLab's 401 or 403 on every route, covered by a table-driven test that walks the route list.
 
-**S2: Durable and operable (gaps 4 and 5).**
+**S2: Durable and operable (gaps 4 and 5). Done (GIT-78 to GIT-86).**
 - State in SQLite through a pure-Go driver (Q36), with numbered forward migrations, in service mode only; the test double keeps its in-memory and file state. Backup and restore commands that produce a consistent snapshot of the database and repositories.
 - `/ready`, Prometheus metrics, structured logs, graceful shutdown that lets running requests finish.
 - A compose file and a systemd unit. A documented upgrade path.
 - Done when: kill -9 mid-write loses nothing committed, and a restore on a fresh host gives identical commit ids.
 
-**S3: A proper web UI (gap 7).** Decided: Svelte, Vite and TypeScript, built after S1 and S2. A single-page app in `web/`, built by Vite and embedded in the Go binary with `go:embed`, so there is still one file to deploy. It talks to the same GitLab v4 API that clients use, plus a session login for browsers. Screens in order: sign in, projects, repository browser, commits, pipelines and traces, merge requests, then admin (users, tokens, runners). Node is a build-time tool only, never a runtime dependency. ADR-0008 decides the toolchain: `dist/` is not committed and is embedded only under the `ui` build tag, so Go-only work never needs Node; npm installs run with scripts off, from a committed lockfile, with `npm audit` in CI; budgets are 1 MiB of assets and 1.5 MiB of binary growth. ADR-0001 covers Go dependencies and doesn't touch this.
+**S3: A proper web UI (gap 7).** Filed as GIT-E15 (GIT-87 to GIT-96). Decided: Svelte, Vite and TypeScript, built after S1 and S2. A single-page app in `web/`, built by Vite and embedded in the Go binary with `go:embed`, so there is still one file to deploy. It talks to the same GitLab v4 API that clients use, plus a session login for browsers. Screens in order: sign in, projects, repository browser, commits, pipelines and traces, merge requests, then admin (users, tokens, runners). Node is a build-time tool only, never a runtime dependency. ADR-0008 decides the toolchain: `dist/` is not committed and is embedded only under the `ui` build tag, so Go-only work never needs Node; npm installs run with scripts off, from a committed lockfile, with `npm audit` in CI; budgets are 1 MiB of assets and 1.5 MiB of binary growth. ADR-0001 covers Go dependencies and doesn't touch this.
 
 **S4: Work in it (gap 6).** SSH git, protected branches, webhooks, issues, labels, MR approvals and discussions, merge with real conflict handling beyond whole-file, OIDC login for the org audience. Ordered by what users hit first; each is a normal slice, and each gets its screens in the UI.
 
