@@ -24,6 +24,8 @@ func (s *Server) guard(pattern string, h http.HandlerFunc) http.HandlerFunc {
 		return h // any signed-in user; the handler filters what they may see
 	case path == "/api/v4/projects/{id}":
 		return s.needRole(accounts.Guest, h)
+	case strings.HasPrefix(path, "/api/v4/projects/{id}/protected_branches") && method != http.MethodGet:
+		return s.needRole(accounts.Maintainer, h)
 	case strings.HasPrefix(path, "/api/v4/projects/{id}/"):
 		if method == http.MethodGet || strings.HasSuffix(path, "/ci/lint") {
 			return s.needRole(accounts.Reporter, h)

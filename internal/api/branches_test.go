@@ -137,3 +137,16 @@ func TestListBranchesByNameWithSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestBranchesReportTheirProtection(t *testing.T) {
+	f := newProtectedFixture(t)
+	do(t, "POST", f.base+"/repository/branches", f.maint, `{"branch":"topic","ref":"main"}`)
+	flags := map[string]any{}
+	for _, name := range []string{"main", "topic"} {
+		_, b := get(t, f.base+"/repository/branches/"+name, f.maint)
+		flags[name] = b["protected"]
+	}
+	if flags["main"] != true || flags["topic"] != false {
+		t.Errorf("protected flags: %v", flags)
+	}
+}

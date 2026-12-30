@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 
+	"github.com/leejianrong/gitlabanak/internal/accounts"
 	"github.com/leejianrong/gitlabanak/internal/errs"
 )
 
@@ -54,7 +56,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		errs.BadRequest("project already exists").Write(w)
 		return
 	}
-	if _, err := s.addProject(in.ID, in.Path, in.DefaultBranch); err != nil {
+	if _, err := s.addProject(r.Context(), in.ID, in.Path, in.DefaultBranch); err != nil {
 		errs.Internal(err.Error()).Write(w)
 		return
 	}
@@ -135,13 +137,18 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 }
 
 // addProject creates the repository and registers the project. The caller holds s.mu.
-func (s *Server) addProject(id int, path, branch string) (*Project, error) {
+func (s *Server) addProject(ctx context.Context, id int, path, branch string) (*Project, error) {
 	st, err := s.cfg.NewStore(id, branch)
 	if err != nil {
 		return nil, err
 	}
 	if s.cfg.SavePath != nil {
 		if err := s.cfg.SavePath(id, path); err != nil {
+			return nil, err
+		}
+	}
+	if s.cfg.Users != nil { // maintainers push and developers merge, nobody force-pushes; change it under protected branches
+		if err := s.cfg.Users.SetProtection(ctx, id, accounts.Protection{Name: branch, Push: accounts.Maintainer, Merge: accounts.Developer}); err != nil {
 			return nil, err
 		}
 	}

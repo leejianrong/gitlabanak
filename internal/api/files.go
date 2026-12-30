@@ -54,6 +54,9 @@ func (s *Server) changeFile(op gitstore.Op) http.HandlerFunc {
 				return
 			}
 		}
+		if !s.mayPush(w, r, p, in.Branch, "You are not allowed to push into this branch") {
+			return
+		}
 		_, err := p.Store.Commit(in.Branch, gitstore.Change{Op: op, Path: filePath, Content: content, Message: in.CommitMessage})
 		switch {
 		case errors.Is(err, gitstore.ErrExists):

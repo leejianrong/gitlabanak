@@ -72,7 +72,7 @@ func (s *Server) createProjectAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		next = max(next, id+1)
 	}
-	p, err := s.addProject(next, full, in.DefaultBranch)
+	p, err := s.addProject(r.Context(), next, full, in.DefaultBranch)
 	if err == nil && personal {
 		err = s.cfg.Users.SetProjectMember(r.Context(), p.ID, who.user.ID, accounts.Owner)
 	}

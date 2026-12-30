@@ -28,6 +28,8 @@
       <dd><a href={commitsLink(project.id, project.default_branch)}>Commits on {project.default_branch}</a></dd>
       <dt>Merge requests</dt>
       <dd><a href={mrsLink(project.id)}>Open merge requests</a></dd>
+      <dt>Branches</dt>
+      <dd><a href="/projects/{project.id}/protected_branches">Protected branches</a></dd>
       <dt>People</dt>
       <dd><a href="/projects/{project.id}/members">Members</a></dd>
       <dt>Clone</dt>

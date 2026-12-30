@@ -33,7 +33,7 @@ export interface Client {
   /** a plain-text body, such as a job trace */
   text(path: string): Promise<string>;
   page<T>(path: string): Promise<Page<T>>;
-  send<T>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T>;
+  send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T>;
 }
 
 export interface Options {

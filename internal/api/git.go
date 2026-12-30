@@ -59,7 +59,18 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) bool {
 		body = zr
 	}
 	w.Header().Set("Content-Type", "application/x-"+service+"-result")
-	if err := p.Store.Serve(r.Context(), service, body, w); err != nil {
+	ctx := r.Context()
+	if service == gitstore.ReceivePack {
+		rules, err := s.pushRules(r, p)
+		if err != nil {
+			errs.Internal(err.Error()).Write(w)
+			return true
+		}
+		if rules != nil {
+			ctx = gitstore.WithPushRules(ctx, rules)
+		}
+	}
+	if err := p.Store.Serve(ctx, service, body, w); err != nil {
 		slog.Error("git service failed", "service", service, "err", err)
 		errs.Internal(err.Error()).Write(w)
 	}

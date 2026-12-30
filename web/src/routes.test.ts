@@ -67,4 +67,5 @@ test("project creation, group and member routes", () => {
   expect(match("/groups")).toEqual({ name: "groups" });
   expect(match("/groups/4")).toEqual({ name: "group", id: 4 });
   expect(match("/projects/7/members")).toEqual({ name: "members", id: 7 });
+  expect(match("/projects/7/protected_branches")).toEqual({ name: "protected", id: 7 });
 });

@@ -17,6 +17,7 @@ export type Route =
   | { name: "groups" }
   | { name: "group"; id: number }
   | { name: "members"; id: number }
+  | { name: "protected"; id: number }
   | { name: "notfound" };
 
 /** Maps a path and query to a screen. A ref or path rides in the query because refs contain slashes. */
@@ -28,6 +29,8 @@ export function match(path: string, search = ""): Route {
   if (p === "/groups") return { name: "groups" };
   const gr = /^\/groups\/(\d+)$/.exec(p);
   if (gr) return { name: "group", id: Number(gr[1]) };
+  const pb = /^\/projects\/(\d+)\/protected_branches$/.exec(p);
+  if (pb) return { name: "protected", id: Number(pb[1]) };
   const pm = /^\/projects\/(\d+)\/members$/.exec(p);
   if (pm) return { name: "members", id: Number(pm[1]) };
   const a = /^\/admin\/(users|runners|audit)$/.exec(p);
@@ -93,6 +96,7 @@ const titles: Record<Route["name"], string> = {
   groups: "Groups",
   group: "Group",
   members: "Project members",
+  protected: "Protected branches",
   admin: "Administration",
   notfound: "Not found",
 };

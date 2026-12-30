@@ -45,3 +45,10 @@ export const roles = [
 ];
 
 export const roleName = (level: number): string => roles.find((r) => r.level === level)?.name ?? String(level);
+
+/** Who may push or merge on a protected branch: 0 is no one. */
+export const branchLevels = [
+  { level: 40, name: "Maintainers" },
+  { level: 30, name: "Developers + Maintainers" },
+  { level: 0, name: "No one" },
+];
