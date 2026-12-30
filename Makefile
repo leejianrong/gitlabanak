@@ -62,6 +62,7 @@ vulncheck: ## govulncheck (fails only on vulnerabilities our code can reach)
 web: ## build the UI: install from the lockfile without scripts, check, test, build, audit, size budget (needs Node)
 	cd web && npm ci --ignore-scripts && npm run check && npm test && npm run build && npm audit --audit-level=high
 	tools/webbudget.sh web/dist
+	tools/webcsp.sh web/dist
 
 build-ui: web ## the binary with the UI embedded
 	go build -tags ui -o bin/gitlabanak ./cmd/gitlabanak

@@ -64,3 +64,36 @@ export const jobLink = (id: number, jid: number) => `/projects/${id}/jobs/${jid}
 export const mrsLink = (id: number, state = "opened") => `/projects/${id}/merge_requests${state === "opened" ? "" : `?state=${state}`}`;
 export const mrLink = (id: number, iid: number) => `/projects/${id}/merge_requests/${iid}`;
 export const newMrLink = (id: number) => `/projects/${id}/merge_requests/new`;
+
+const titles: Record<Route["name"], string> = {
+  home: "Projects",
+  project: "Project",
+  tree: "Files",
+  blob: "File",
+  commits: "Commits",
+  commit: "Commit",
+  pipelines: "Pipelines",
+  pipeline: "Pipeline",
+  job: "Job",
+  mrs: "Merge requests",
+  mr: "Merge request",
+  newmr: "New merge request",
+  tokens: "Access tokens",
+  admin: "Administration",
+  notfound: "Not found",
+};
+
+/** The browser tab and screen-reader title for a screen. */
+export const pageTitle = (r: Route): string => `${titles[r.name]} · GitLabAnak`;
+
+/**
+ * The in-app destination for a clicked link, or null when the browser should handle it:
+ * another origin, a download or raw file under /api, or a #fragment on the current page (the skip link).
+ */
+export function ownDestination(href: string, current: string): string | null {
+  const to = new URL(href, current);
+  const here = new URL(current);
+  if (to.origin !== here.origin || to.pathname.startsWith("/api/")) return null;
+  if (to.hash && to.pathname === here.pathname && to.search === here.search) return null;
+  return to.pathname + to.search;
+}
