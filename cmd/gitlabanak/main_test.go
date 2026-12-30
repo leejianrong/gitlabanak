@@ -40,11 +40,16 @@ func start(t *testing.T, root string) *httptest.Server {
 
 func call(t *testing.T, method, url, body string) (int, string) {
 	t.Helper()
+	return callAs(t, "t", method, url, body)
+}
+
+func callAs(t *testing.T, token, method, url, body string) (int, string) {
+	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("PRIVATE-TOKEN", "t")
+	req.Header.Set("PRIVATE-TOKEN", token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

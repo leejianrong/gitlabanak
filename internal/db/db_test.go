@@ -79,3 +79,17 @@ func TestMigrateRefusesANewerDatabaseAndGaps(t *testing.T) {
 		t.Fatalf("want gap error, got %v", err)
 	}
 }
+
+// kill -9 cannot tell journal modes apart (the OS still has the written pages), so check the mode
+// directly: WAL keeps a committed write safe from a torn page and lets readers run during a write.
+func TestOpenUsesWAL(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	var mode string
+	if err := d.QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v; want wal", mode, err)
+	}
+}
