@@ -47,6 +47,7 @@ consumer: build ## run the consumer example against the binary (IMAGE=... for th
 
 runnercheck: image ## register the real gitlab-runner against the image and see it poll (needs docker)
 	tools/runnercheck.sh $(IMAGE)
+	MODE=service tools/runnercheck.sh $(IMAGE)
 
 imagecheck: image ## check image size, user and start time
 	tools/imagecheck.sh $(IMAGE)
