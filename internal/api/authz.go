@@ -18,7 +18,7 @@ func (s *Server) guard(pattern string, h http.HandlerFunc) http.HandlerFunc {
 	switch {
 	case pattern == "POST /api/v4/session", isProbe(path), path == "/", isRunnerRoute(path), strings.Contains(path, "/members"):
 		return h // no token needed; git (GIT-71) and runners (GIT-72) have their own checks; members check inline
-	case path == "/api/v4/user", path == "/api/v4/session", path == "/api/v4/projects", path == "/api/v4/ci/lint",
+	case path == "/api/v4/user", strings.HasPrefix(path, "/api/v4/user/"), path == "/api/v4/session", path == "/api/v4/projects", path == "/api/v4/ci/lint",
 		strings.HasPrefix(path, "/api/v4/groups"), strings.Contains(path, "personal_access_tokens"),
 		method == "GET" && strings.HasPrefix(path, "/api/v4/users"):
 		return h // any signed-in user; the handler filters what they may see

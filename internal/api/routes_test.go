@@ -82,7 +82,7 @@ func TestRoutesThatAnswerWithoutAValidToken(t *testing.T) {
 var openToAnyUser = []string{
 	"GET /health", "GET /ready", "GET /api/v4/user", "DELETE /api/v4/session", "GET /api/v4/session", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
 	"GET /api/v4/personal_access_tokens", "POST /api/v4/groups", "POST /api/v4/users/1/personal_access_tokens",
-	"POST /api/v4/ci/lint", "DELETE /api/v4/personal_access_tokens/1",
+	"POST /api/v4/ci/lint", "DELETE /api/v4/personal_access_tokens/1", "GET /api/v4/user/keys", "GET /api/v4/users/1/keys",
 }
 
 // In service mode only /health and /ready answer a caller with no credentials or a made-up one. The runner

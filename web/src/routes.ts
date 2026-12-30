@@ -91,7 +91,7 @@ const titles: Record<Route["name"], string> = {
   mrs: "Merge requests",
   mr: "Merge request",
   newmr: "New merge request",
-  tokens: "Access tokens",
+  tokens: "Tokens and keys",
   newproject: "New project",
   groups: "Groups",
   group: "Group",

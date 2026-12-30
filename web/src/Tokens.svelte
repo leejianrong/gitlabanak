@@ -1,5 +1,6 @@
 <script lang="ts">
   import Secret from "./Secret.svelte";
+  import SshKeys from "./SshKeys.svelte";
   import { session } from "./session.svelte";
   import type { AccessToken } from "./types";
 
@@ -36,7 +37,8 @@
   }
 </script>
 
-<h1>Access tokens</h1>
+<h1>Access tokens and keys</h1>
+<h2>Access tokens</h2>
 <form onsubmit={create}>
   <label>Name <input bind:value={name} required /></label>
   <label>Scope
@@ -71,6 +73,7 @@
     <p role="alert" class="error">{err.message}</p>
   {/await}
 {/key}
+<SshKeys />
 
 <style>
   form {

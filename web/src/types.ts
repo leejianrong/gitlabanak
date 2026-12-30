@@ -118,3 +118,10 @@ export interface Protected {
   merge_access_levels: { access_level: number }[];
   allow_force_push: boolean;
 }
+
+export interface SshKey {
+  id: number;
+  title: string;
+  fingerprint_sha256: string;
+  created_at: string;
+}
