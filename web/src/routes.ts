@@ -8,12 +8,21 @@ export type Route =
   | { name: "pipelines"; id: number; page: number }
   | { name: "pipeline"; id: number; pid: number }
   | { name: "job"; id: number; jid: number }
+  | { name: "mrs"; id: number; state: string }
+  | { name: "mr"; id: number; iid: number }
+  | { name: "newmr"; id: number }
   | { name: "notfound" };
 
 /** Maps a path and query to a screen. A ref or path rides in the query because refs contain slashes. */
 export function match(path: string, search = ""): Route {
   const p = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (p === "/") return { name: "home" };
+  const r = /^\/projects\/(\d+)\/merge_requests(?:\/(new|\d+))?$/.exec(p);
+  if (r) {
+    const id = Number(r[1]);
+    if (!r[2]) return { name: "mrs", id, state: new URLSearchParams(search).get("state") === "merged" ? "merged" : new URLSearchParams(search).get("state") === "closed" ? "closed" : "opened" };
+    return r[2] === "new" ? { name: "newmr", id } : { name: "mr", id, iid: Number(r[2]) };
+  }
   const n = /^\/projects\/(\d+)\/(pipelines|jobs)\/(\d+)$/.exec(p);
   if (n) return n[2] === "jobs" ? { name: "job", id: Number(n[1]), jid: Number(n[3]) } : { name: "pipeline", id: Number(n[1]), pid: Number(n[3]) };
   const m = /^\/projects\/(\d+)(?:\/(tree|blob|commits|commit|pipelines))?$/.exec(p);
@@ -46,3 +55,7 @@ export function commitLink(id: number, sha: string): string {
 export const pipelinesLink = (id: number, page = 1) => `/projects/${id}/pipelines${page > 1 ? `?page=${page}` : ""}`;
 export const pipelineLink = (id: number, pid: number) => `/projects/${id}/pipelines/${pid}`;
 export const jobLink = (id: number, jid: number) => `/projects/${id}/jobs/${jid}`;
+
+export const mrsLink = (id: number, state = "opened") => `/projects/${id}/merge_requests${state === "opened" ? "" : `?state=${state}`}`;
+export const mrLink = (id: number, iid: number) => `/projects/${id}/merge_requests/${iid}`;
+export const newMrLink = (id: number) => `/projects/${id}/merge_requests/new`;

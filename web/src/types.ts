@@ -64,3 +64,13 @@ export interface FileDiff {
   binary: boolean;
   diff: string;
 }
+
+export interface MergeRequest {
+  iid: number;
+  title: string;
+  description: string;
+  state: "opened" | "closed" | "merged";
+  source_branch: string;
+  target_branch: string;
+  created_at: string;
+}

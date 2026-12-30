@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { commitsLink, pipelineLink, pipelinesLink, treeLink } from "./routes";
+  import { commitsLink, mrsLink, pipelineLink, pipelinesLink, treeLink } from "./routes";
   import { statusMark } from "./status";
   import { session } from "./session.svelte";
   import type { Pipeline, Project } from "./types";
@@ -26,6 +26,8 @@
       <dd><a href={treeLink(project.id, project.default_branch)}>Browse {project.default_branch}</a></dd>
       <dt>History</dt>
       <dd><a href={commitsLink(project.id, project.default_branch)}>Commits on {project.default_branch}</a></dd>
+      <dt>Merge requests</dt>
+      <dd><a href={mrsLink(project.id)}>Open merge requests</a></dd>
       <dt>Clone</dt>
       <dd><code>git clone {project.http_url_to_repo}</code></dd>
     </dl>

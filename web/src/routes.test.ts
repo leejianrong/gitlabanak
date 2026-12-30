@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blobLink, commitLink, commitsLink, jobLink, match, pipelineLink, pipelinesLink, treeLink } from "./routes";
+import { blobLink, commitLink, commitsLink, jobLink, match, mrLink, mrsLink, newMrLink, pipelineLink, pipelinesLink, treeLink } from "./routes";
 
 test("match maps paths to screens", () => {
   expect(match("/")).toEqual({ name: "home" });
@@ -31,4 +31,12 @@ test("pipeline and job routes round-trip", () => {
   expect(match(pipelineLink(7, 12))).toEqual({ name: "pipeline", id: 7, pid: 12 });
   expect(match(jobLink(7, 30))).toEqual({ name: "job", id: 7, jid: 30 });
   expect(match("/projects/7/jobs/x")).toEqual({ name: "notfound" });
+});
+
+test("merge request routes", () => {
+  expect(match(mrsLink(7))).toEqual({ name: "mrs", id: 7, state: "opened" });
+  expect(match("/projects/7/merge_requests", "?state=merged")).toEqual({ name: "mrs", id: 7, state: "merged" });
+  expect(match("/projects/7/merge_requests", "?state=bogus")).toEqual({ name: "mrs", id: 7, state: "opened" });
+  expect(match(mrLink(7, 3))).toEqual({ name: "mr", id: 7, iid: 3 });
+  expect(match(newMrLink(7))).toEqual({ name: "newmr", id: 7 });
 });
