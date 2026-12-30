@@ -74,3 +74,33 @@ export interface MergeRequest {
   target_branch: string;
   created_at: string;
 }
+
+export interface AccessToken {
+  id: number;
+  name: string;
+  scopes: string[];
+  active: boolean;
+  created_at: string;
+}
+
+export interface AccountUser {
+  id: number;
+  username: string;
+  name: string;
+  state: string;
+  is_admin: boolean;
+}
+
+export interface Group {
+  id: number;
+  full_path: string;
+}
+
+export interface AuditEvent {
+  id: number;
+  created_at: string;
+  author_id: number;
+  method: string;
+  path: string;
+  status: number;
+}

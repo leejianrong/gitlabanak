@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AdminAudit from "./AdminAudit.svelte";
+  import AdminRunners from "./AdminRunners.svelte";
+  import AdminUsers from "./AdminUsers.svelte";
   import CommitPage from "./CommitPage.svelte";
   import Commits from "./Commits.svelte";
   import FileView from "./FileView.svelte";
@@ -13,6 +16,7 @@
   import Projects from "./Projects.svelte";
   import RepoTree from "./RepoTree.svelte";
   import SignIn from "./SignIn.svelte";
+  import Tokens from "./Tokens.svelte";
   import { match } from "./routes";
   import { router } from "./router.svelte";
   import { session } from "./session.svelte";
@@ -29,6 +33,8 @@
 {:else}
   <header>
     <a href="/" class="brand">GitLabAnak</a>
+    <a href="/tokens">Tokens</a>
+    {#if session.user.is_admin}<a href="/admin/users">Admin</a>{/if}
     <span class="grow"></span>
     <span>{session.user.username}</span>
     <button onclick={() => session.logout()}>Sign out</button>
@@ -58,6 +64,14 @@
       <MergeRequestPage id={route.id} iid={route.iid} />
     {:else if route.name === "newmr"}
       <NewMergeRequest id={route.id} />
+    {:else if route.name === "tokens"}
+      <Tokens />
+    {:else if route.name === "admin" && session.user.is_admin}
+      <h1>Administration</h1>
+      <p>
+        <a href="/admin/users">Users</a> · <a href="/admin/runners">Runners</a> · <a href="/admin/audit">Audit log</a>
+      </p>
+      {#if route.page === "users"}<AdminUsers />{:else if route.page === "runners"}<AdminRunners />{:else}<AdminAudit n={route.n} />{/if}
     {:else}
       <h1>Not found</h1>
       <p><a href="/">Back to projects</a></p>

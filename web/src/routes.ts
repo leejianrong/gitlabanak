@@ -11,12 +11,17 @@ export type Route =
   | { name: "mrs"; id: number; state: string }
   | { name: "mr"; id: number; iid: number }
   | { name: "newmr"; id: number }
+  | { name: "tokens" }
+  | { name: "admin"; page: "users" | "runners" | "audit"; n: number }
   | { name: "notfound" };
 
 /** Maps a path and query to a screen. A ref or path rides in the query because refs contain slashes. */
 export function match(path: string, search = ""): Route {
   const p = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (p === "/") return { name: "home" };
+  if (p === "/tokens") return { name: "tokens" };
+  const a = /^\/admin\/(users|runners|audit)$/.exec(p);
+  if (a) return { name: "admin", page: a[1] as "users" | "runners" | "audit", n: Math.max(1, Number(new URLSearchParams(search).get("page")) || 1) };
   const r = /^\/projects\/(\d+)\/merge_requests(?:\/(new|\d+))?$/.exec(p);
   if (r) {
     const id = Number(r[1]);

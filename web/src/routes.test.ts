@@ -40,3 +40,10 @@ test("merge request routes", () => {
   expect(match(mrLink(7, 3))).toEqual({ name: "mr", id: 7, iid: 3 });
   expect(match(newMrLink(7))).toEqual({ name: "newmr", id: 7 });
 });
+
+test("token and admin routes", () => {
+  expect(match("/tokens")).toEqual({ name: "tokens" });
+  expect(match("/admin/audit", "?page=3")).toEqual({ name: "admin", page: "audit", n: 3 });
+  expect(match("/admin/users")).toEqual({ name: "admin", page: "users", n: 1 });
+  expect(match("/admin/other")).toEqual({ name: "notfound" });
+});
