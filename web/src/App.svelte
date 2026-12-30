@@ -43,7 +43,7 @@
   <header>
     <a href="/" class="brand">GitLabAnak</a>
     <a href="/groups">Groups</a>
-    <a href="/tokens">Tokens</a>
+    <a href="/tokens">Tokens and keys</a>
     {#if session.user.is_admin}<a href="/admin/users">Admin</a>{/if}
     <span class="grow"></span>
     <span>{session.user.username}</span>
