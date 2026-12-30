@@ -370,7 +370,9 @@ func (s *Server) patchTrace(w http.ResponseWriter, r *http.Request) {
 			j.TraceFull = true
 		}
 		j.Trace = append(j.Trace, add...)
-		s.writeState(s.jobFile(j.ID, "trace"), add, true)
+		if s.cfg.State != nil {
+			keep("trace", s.cfg.State.AppendTrace(j.ID, add))
+		}
 		if j.TraceFull {
 			s.savePipelines(ref.project)
 			w.Header().Set("Range", "0-"+strconv.Itoa(start+len(chunk)))
@@ -434,7 +436,9 @@ func (s *Server) uploadArtifacts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref.job.Artifact = &Artifact{Filename: hdr.Filename, Data: data}
-	s.writeState(s.jobFile(ref.job.ID, "artifact"), data, false)
+	if s.cfg.State != nil {
+		keep("artifact", s.cfg.State.SaveArtifact(ref.job.ID, data))
+	}
 	s.savePipelines(ref.project)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": ref.job.ID, "size": len(data)})
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +83,9 @@ func TestKillNineLosesNothingAcknowledged(t *testing.T) {
 	must(201, "POST", "/projects/100/repository/files/a.txt", `{"branch":"main","commit_message":"add a","content":"hello"}`)
 	must(201, "POST", "/projects/100/repository/files/.gitlab-ci.yml", `{"branch":"main","commit_message":"ci","content":"job:\n  script: [echo hi]\n"}`)
 	pipeline := id(t, must(201, "POST", "/projects/100/pipeline", `{"ref":"main"}`))
+	if code, out := call(t, "POST", base+"/_admin/projects", `{"id":7,"path":"acme/tools"}`); code != 201 {
+		t.Fatalf("register a project: %d %s", code, out)
+	}
 
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
@@ -101,5 +105,21 @@ func TestKillNineLosesNothingAcknowledged(t *testing.T) {
 	}
 	if code, out := call(t, "GET", fmt.Sprintf("%s/projects/100/pipelines/%d", api, pipeline), ""); code != 200 {
 		t.Errorf("the pipeline is gone: %d %s", code, out)
+	}
+	if _, out := call(t, "GET", api+"/projects/7", ""); !strings.Contains(out, `"acme/tools"`) {
+		t.Errorf("the registered project or its path is gone: %s", out)
+	}
+	// repositories and artifacts are the only files besides the database
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if n := e.Name(); !strings.HasPrefix(n, "gitlabanak.db") && n != "projects" && n != "artifacts" {
+			t.Errorf("service mode wrote %q under the data directory", n)
+		}
+	}
+	repos, _ := os.ReadDir(filepath.Join(dir, "projects"))
+	for _, e := range repos {
+		if !strings.HasSuffix(e.Name(), ".git") {
+			t.Errorf("service mode wrote %q next to the repositories", e.Name())
+		}
 	}
 }

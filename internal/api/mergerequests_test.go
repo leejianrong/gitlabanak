@@ -81,9 +81,11 @@ func TestMergeRequestErrors(t *testing.T) {
 	}
 }
 
-func TestMergeRequestsSurviveARestart(t *testing.T) {
+func TestMergeRequestsSurviveARestart(t *testing.T) { eachBackend(t, testMergeRequestsSurviveARestart) }
+
+func testMergeRequestsSurviveARestart(t *testing.T, mk backend) {
 	dir := t.TempDir()
-	srv, st := diskServer(t, dir)
+	srv, st := diskServer(t, dir, mk)
 	commitFile(t, st, "main", "a", "1")
 	if _, err := st.CreateBranch("feat", "main"); err != nil {
 		t.Fatal(err)
@@ -91,7 +93,7 @@ func TestMergeRequestsSurviveARestart(t *testing.T) {
 	do(t, http.MethodPost, srv.URL+"/api/v4/projects/100/merge_requests", auth, `{"source_branch":"feat","target_branch":"main","title":"keep me"}`)
 	srv.Close()
 
-	srv2, _ := diskServer(t, dir)
+	srv2, _ := diskServer(t, dir, mk)
 	code, mr := get(t, srv2.URL+"/api/v4/projects/100/merge_requests/1", auth)
 	if code != 200 || mr["title"] != "keep me" {
 		t.Fatalf("after restart: %d %v", code, mr)

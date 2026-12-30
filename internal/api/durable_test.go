@@ -9,18 +9,40 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/leejianrong/gitlabanak/internal/db"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
+	"github.com/leejianrong/gitlabanak/internal/state"
 )
+
+// backend makes the state store for dir; the restart tests run against each one.
+type backend func(t *testing.T, dir string) state.Store
+
+func eachBackend(t *testing.T, run func(*testing.T, backend)) {
+	t.Helper()
+	for name, mk := range map[string]backend{
+		"files": func(_ *testing.T, dir string) state.Store { return state.Files(filepath.Join(dir, "state")) },
+		"sql": func(t *testing.T, dir string) state.Store {
+			d, err := db.Open(filepath.Join(dir, "x.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = d.Close() })
+			return state.NewSQL(d, filepath.Join(dir, "artifacts"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) { run(t, mk) })
+	}
+}
 
 // diskServer starts a server whose repository and pipeline state live under dir, so a second
 // call with the same dir is a restart.
-func diskServer(t *testing.T, dir string) (*httptest.Server, *gitstore.Store) {
+func diskServer(t *testing.T, dir string, mk backend) (*httptest.Server, *gitstore.Store) {
 	t.Helper()
 	var st *gitstore.Store
 	h, err := New(Config{
-		Token:    token,
-		Default:  ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
-		StateDir: filepath.Join(dir, "state"),
+		Token:   token,
+		Default: ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		State:   mk(t, dir),
 		NewStore: func(_ int, branch string) (*gitstore.Store, error) {
 			var err error
 			st, err = gitstore.Open(filepath.Join(dir, "repo"), branch)
@@ -57,8 +79,12 @@ func appendTrace(t *testing.T, base string, job map[string]any, rng, text string
 }
 
 func TestPipelinesTracesAndArtifactsSurviveARestart(t *testing.T) {
+	eachBackend(t, testPipelinesTracesAndArtifactsSurviveARestart)
+}
+
+func testPipelinesTracesAndArtifactsSurviveARestart(t *testing.T, mk backend) {
 	dir := t.TempDir()
-	srv, st := diskServer(t, dir)
+	srv, st := diskServer(t, dir, mk)
 	commitFile(t, st, "main", ".gitlab-ci.yml", "stages: [a, b, c]\nbuild:\n  stage: a\n  script: [x]\nmid:\n  stage: b\n  script: [x]\nlast:\n  stage: c\n  script: [x]\n")
 	pid := pipelineList(t, srv.URL, "")[0]["id"]
 
@@ -70,7 +96,7 @@ func TestPipelinesTracesAndArtifactsSurviveARestart(t *testing.T) {
 	before := jobStatuses(t, srv.URL, pid)
 	srv.Close()
 
-	srv2, _ := diskServer(t, dir)
+	srv2, _ := diskServer(t, dir, mk)
 	got := pipelineList(t, srv2.URL, "")
 	if len(got) != 1 || got[0]["id"] != pid {
 		t.Fatalf("pipelines after restart: %v", got)
@@ -102,13 +128,17 @@ func TestPipelinesTracesAndArtifactsSurviveARestart(t *testing.T) {
 }
 
 func TestPendingJobsAreStillClaimableAndIdsKeepCountingAfterARestart(t *testing.T) {
+	eachBackend(t, testPendingJobsAreStillClaimableAndIdsKeepCountingAfterARestart)
+}
+
+func testPendingJobsAreStillClaimableAndIdsKeepCountingAfterARestart(t *testing.T, mk backend) {
 	dir := t.TempDir()
-	srv, st := diskServer(t, dir)
+	srv, st := diskServer(t, dir, mk)
 	commitFile(t, st, "main", ".gitlab-ci.yml", "one:\n  script: [x]\n")
 	first := pipelineList(t, srv.URL, "")[0]["id"]
 	srv.Close()
 
-	srv2, st2 := diskServer(t, dir)
+	srv2, st2 := diskServer(t, dir, mk)
 	if job := poll(t, srv2.URL, "glrt-a"); job == nil || job["job_info"].(map[string]any)["name"] != "one" {
 		t.Fatalf("pending job after restart: %v", job)
 	}
@@ -119,15 +149,17 @@ func TestPendingJobsAreStillClaimableAndIdsKeepCountingAfterARestart(t *testing.
 	}
 }
 
-func TestResetRemovesStoredPipelines(t *testing.T) {
+func TestResetRemovesStoredPipelines(t *testing.T) { eachBackend(t, testResetRemovesStoredPipelines) }
+
+func testResetRemovesStoredPipelines(t *testing.T, mk backend) {
 	dir := t.TempDir()
-	srv, st := diskServer(t, dir)
+	srv, st := diskServer(t, dir, mk)
 	commitFile(t, st, "main", ".gitlab-ci.yml", "one:\n  script: [x]\n")
 	if code, _ := do(t, "POST", srv.URL+"/_admin/reset", auth, ""); code != 204 {
 		t.Fatalf("reset: %d", code)
 	}
 	srv.Close()
-	srv2, _ := diskServer(t, dir)
+	srv2, _ := diskServer(t, dir, mk)
 	if got := pipelineList(t, srv2.URL, ""); len(got) != 0 {
 		t.Fatalf("pipelines after reset and restart: %v", got)
 	}

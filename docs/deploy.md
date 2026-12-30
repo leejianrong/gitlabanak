@@ -53,7 +53,7 @@ Give `gitlab-runner register` that registration token; it receives a token of it
 
 ## Data and backup
 
-`GITLAB_DATA_DIR=/data` holds the repositories, the pipeline state and, in service mode, the SQLite database. Back it up with the built-in command, which can run while the service is up: it takes a consistent snapshot of the database (`VACUUM INTO`) and copies the rest of the directory.
+`GITLAB_DATA_DIR=/data` holds the repositories and, in service mode, the SQLite database (users, tokens, the project list, pipelines, merge requests, traces) and the artifact files. Back it up with the built-in command, which can run while the service is up: it takes a consistent snapshot of the database (`VACUUM INTO`) and copies the rest of the directory.
 
 ```sh
 docker compose exec -T gitlabanak /gitlabanak backup - > gitlabanak-$(date +%F).tgz

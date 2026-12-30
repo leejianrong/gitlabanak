@@ -25,7 +25,8 @@ func start(t *testing.T, root string) *httptest.Server {
 		NewStore: func(_ int, b string) (*gitstore.Store, error) { return gitstore.New(b) },
 	}
 	if root != "" {
-		if err := persist(&cfg, root); err != nil {
+		save, saved := sidecars(root)
+		if err := persist(&cfg, root, save, saved); err != nil {
 			t.Fatal(err)
 		}
 	}
