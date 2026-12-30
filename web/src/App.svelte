@@ -6,6 +6,9 @@
   import JobPage from "./JobPage.svelte";
   import PipelinePage from "./PipelinePage.svelte";
   import Pipelines from "./Pipelines.svelte";
+  import MergeRequestPage from "./MergeRequestPage.svelte";
+  import MergeRequests from "./MergeRequests.svelte";
+  import NewMergeRequest from "./NewMergeRequest.svelte";
   import ProjectPage from "./ProjectPage.svelte";
   import Projects from "./Projects.svelte";
   import RepoTree from "./RepoTree.svelte";
@@ -49,6 +52,12 @@
       <PipelinePage id={route.id} pid={route.pid} />
     {:else if route.name === "job"}
       <JobPage id={route.id} jid={route.jid} />
+    {:else if route.name === "mrs"}
+      <MergeRequests id={route.id} state={route.state} />
+    {:else if route.name === "mr"}
+      <MergeRequestPage id={route.id} iid={route.iid} />
+    {:else if route.name === "newmr"}
+      <NewMergeRequest id={route.id} />
     {:else}
       <h1>Not found</h1>
       <p><a href="/">Back to projects</a></p>
