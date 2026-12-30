@@ -45,7 +45,7 @@ curl -H "$H" -d '{"user_id":2,"access_level":30}' https://git.example.com/api/v4
 curl -H "$H" -X POST https://git.example.com/api/v4/groups/1/runners/reset_registration_token
 ```
 
-Give `gitlab-runner register` that registration token; it receives a token of its own. Roles are 10 guest, 20 reporter, 30 developer, 40 maintainer, 50 owner; a group's members have that role on every project whose path starts with the group's path. Admins read the audit log at `/api/v4/audit_events`. Create a second admin first (`"admin": true`) and revoke the bootstrap token with `DELETE /api/v4/personal_access_tokens/<id>` when you no longer need it. The audit log, users, tokens and groups live in `gitlabanak.db` under `GITLAB_DATA_DIR`.
+Give `gitlab-runner register` that registration token; it receives a token of its own. Roles are 10 guest, 20 reporter, 30 developer, 40 maintainer, 50 owner; a group's members have that role on every project whose path starts with the group's path. Browsers sign in with `POST /api/v4/session` (`{"username","password"}`), which sets an HttpOnly, SameSite=Lax cookie (Secure when `GITLAB_EXTERNAL_URL` is https) valid for 24 hours and returns a `csrf_token` that the page sends back as `X-CSRF-Token` on every write. The cookie works for `/api/v4` calls only, not for git or as an API token; `DELETE /api/v4/session` ends it. Logins are limited to 10 a minute per address and each success is in the audit log. Admins read the audit log at `/api/v4/audit_events`. Create a second admin first (`"admin": true`) and revoke the bootstrap token with `DELETE /api/v4/personal_access_tokens/<id>` when you no longer need it. The audit log, users, tokens and groups live in `gitlabanak.db` under `GITLAB_DATA_DIR`.
 
 ## The one setting that matters
 
