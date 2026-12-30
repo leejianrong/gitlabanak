@@ -148,24 +148,65 @@ func (s *Store) receivePack(ctx context.Context, t transport.Transport, ep *tran
 	if err := req.Decode(r); err != nil {
 		return err
 	}
-	// A push that only deletes refs carries no packfile, but go-git still tries to read one.
-	onlyDeletes := len(req.Commands) > 0
-	for _, c := range req.Commands {
-		onlyDeletes = onlyDeletes && c.New.IsZero()
+	rejected, noForce := screen(ctx, req)
+	var status *packp.ReportStatus
+	if len(req.Commands) > 0 { // otherwise every command was refused
+		// A push that only deletes refs carries no packfile, but go-git still tries to read one.
+		onlyDeletes := true
+		for _, c := range req.Commands {
+			onlyDeletes = onlyDeletes && c.New.IsZero()
+		}
+		if onlyDeletes {
+			req.Packfile = nil
+		}
+		sess, err := t.NewReceivePackSession(ep, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := sess.AdvertisedReferences(); err != nil {
+			return err
+		}
+		var perr error
+		status, perr = sess.ReceivePack(ctx, req)
+		if perr != nil {
+			if status != nil && req.Capabilities.Supports("report-status") {
+				_ = status.Encode(w)
+			}
+			return perr
+		}
+		for ref, why := range s.undoForced(req, noForce) {
+			rejected[ref] = why
+			if status != nil {
+				for _, cs := range status.CommandStatuses {
+					if cs.ReferenceName == ref {
+						cs.Status = why
+					}
+				}
+			}
+		}
 	}
-	if onlyDeletes {
-		req.Packfile = nil
+	if status == nil && len(rejected) > 0 {
+		status = &packp.ReportStatus{UnpackStatus: "ok"}
 	}
-	sess, err := t.NewReceivePackSession(ep, nil)
-	if err != nil {
-		return err
+	for ref, why := range rejected {
+		if !hasStatus(status, ref) {
+			status.CommandStatuses = append(status.CommandStatuses, &packp.CommandStatus{ReferenceName: ref, Status: why})
+		}
 	}
-	if _, err := sess.AdvertisedReferences(); err != nil {
-		return err
-	}
-	status, err := sess.ReceivePack(ctx, req)
 	if status != nil && req.Capabilities.Supports("report-status") {
-		_ = status.Encode(w)
+		return status.Encode(w)
 	}
-	return err
+	if len(rejected) > 0 {
+		return fmt.Errorf("push refused: %v", rejected)
+	}
+	return nil
+}
+
+func hasStatus(s *packp.ReportStatus, ref plumbing.ReferenceName) bool {
+	for _, cs := range s.CommandStatuses {
+		if cs.ReferenceName == ref {
+			return true
+		}
+	}
+	return false
 }

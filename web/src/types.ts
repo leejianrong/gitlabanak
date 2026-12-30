@@ -111,3 +111,10 @@ export interface Member {
   name: string;
   access_level: number;
 }
+
+export interface Protected {
+  name: string;
+  push_access_levels: { access_level: number }[];
+  merge_access_levels: { access_level: number }[];
+  allow_force_push: boolean;
+}

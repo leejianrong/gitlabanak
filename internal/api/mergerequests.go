@@ -210,6 +210,13 @@ func (s *Server) mergeMR(w http.ResponseWriter, r *http.Request) {
 	}
 	var in map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&in)
+	if a, err := s.accessTo(r, p, mr.TargetBranch); err != nil {
+		errs.Internal(err.Error()).Write(w)
+		return
+	} else if !a.MayMerge {
+		errs.Err{Status: http.StatusMethodNotAllowed, Key: "message", Text: "405 Method Not Allowed"}.Write(w)
+		return
+	}
 	merged, fail := s.merge(p, mr, in)
 	if fail != nil {
 		fail.Write(w)

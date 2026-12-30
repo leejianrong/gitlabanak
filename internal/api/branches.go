@@ -11,11 +11,11 @@ import (
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
 )
 
-func branchJSON(p *Project, b gitstore.Branch) map[string]any {
+func branchJSON(p *Project, b gitstore.Branch, protected bool) map[string]any {
 	title, _, _ := strings.Cut(b.Message, "\n")
 	return map[string]any{
 		"name":      b.Name,
-		"protected": false,
+		"protected": protected,
 		"default":   b.Name == p.DefaultBranch,
 		"commit": map[string]any{
 			"id":       b.CommitID,
@@ -40,7 +40,7 @@ func (s *Server) getBranch(w http.ResponseWriter, r *http.Request) {
 		errs.Internal(err.Error()).Write(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, branchJSON(p, b))
+	writeJSON(w, http.StatusOK, branchJSON(p, b, s.isProtected(r, p, b.Name)))
 }
 
 func (s *Server) createBranch(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +64,9 @@ func (s *Server) createBranch(w http.ResponseWriter, r *http.Request) {
 		errs.Missing("ref").Write(w)
 		return
 	}
+	if !s.mayPush(w, r, p, in.Branch, "You are not allowed to create protected branches on this project.") {
+		return
+	}
 	b, err := p.Store.CreateBranch(in.Branch, in.Ref)
 	switch {
 	case errors.Is(err, gitstore.ErrBranchExists):
@@ -75,7 +78,7 @@ func (s *Server) createBranch(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		errs.Internal(err.Error()).Write(w)
 	default:
-		writeJSON(w, http.StatusCreated, branchJSON(p, b))
+		writeJSON(w, http.StatusCreated, branchJSON(p, b, s.isProtected(r, p, b.Name)))
 	}
 }
 
@@ -94,7 +97,7 @@ func (s *Server) listBranches(w http.ResponseWriter, r *http.Request) {
 	from, to := paginate(w, r, len(match))
 	out := make([]map[string]any, 0, to-from)
 	for _, b := range match[from:to] {
-		out = append(out, branchJSON(p, b))
+		out = append(out, branchJSON(p, b, s.isProtected(r, p, b.Name)))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -16,6 +16,7 @@
   import NewProject from "./NewProject.svelte";
   import ProjectMembers from "./ProjectMembers.svelte";
   import NewMergeRequest from "./NewMergeRequest.svelte";
+  import ProtectedBranches from "./ProtectedBranches.svelte";
   import ProjectPage from "./ProjectPage.svelte";
   import Projects from "./Projects.svelte";
   import RepoTree from "./RepoTree.svelte";
@@ -81,6 +82,8 @@
       <GroupPage id={route.id} />
     {:else if route.name === "members"}
       <ProjectMembers id={route.id} />
+    {:else if route.name === "protected"}
+      <ProtectedBranches id={route.id} />
     {:else if route.name === "tokens"}
       <Tokens />
     {:else if route.name === "admin" && session.user.is_admin}
