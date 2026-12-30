@@ -6,7 +6,7 @@ A small GitLab API stand-in backed by real git repositories. Point an applicatio
 
 ## What works today
 
-- `GET /health` (the process is up) and `GET /ready` (the database answers; 503 if not). Neither needs a token.
+- `GET /health` (the process is up) and `GET /ready` (the database answers; 503 if not). Neither needs a token. `GET /metrics` is Prometheus text (requests and seconds by route and status, jobs by state, 429 count); it needs the token, and in service mode an admin's.
 - Projects: `GET /api/v4/projects` and `GET /api/v4/projects/:id`, where `:id` is the number or the url-encoded path. Users: `GET /api/v4/user` and `GET /api/v4/users` (one fixed admin user).
 - Repository files on any branch: read, create, update and delete, through `python-gitlab` or plain HTTP.
 - Branches: create from a branch, tag or commit sha, and look one up. A new branch starts as a copy of its `ref`, and a commit on one branch leaves the others alone.

@@ -76,6 +76,8 @@ type Server struct {
 	registry runners
 	external *url.URL // parsed Config.ExternalURL, or nil
 	patterns []string // every route registered, for the route-walking test
+	metrics  metrics
+	limited  atomic.Int64 // requests answered 429
 }
 
 // New returns the full handler. The token guards everything except /health.
@@ -89,6 +91,7 @@ type router struct {
 	*http.ServeMux
 	patterns []string
 	wrap     func(pattern string, h http.HandlerFunc) http.HandlerFunc // nil in the double
+	measure  func(pattern string, h http.HandlerFunc) http.HandlerFunc
 }
 
 func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
@@ -96,7 +99,7 @@ func (r *router) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Re
 	if r.wrap != nil {
 		h = r.wrap(pattern, h)
 	}
-	r.ServeMux.HandleFunc(pattern, h)
+	r.ServeMux.HandleFunc(pattern, r.measure(pattern, h))
 }
 
 func build(cfg Config) (*Server, http.Handler, error) {
@@ -126,7 +129,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	if err := s.restore(); err != nil {
 		return nil, nil, err
 	}
-	mux := &router{ServeMux: http.NewServeMux()}
+	mux := &router{ServeMux: http.NewServeMux(), measure: s.measure}
 	if s.cfg.Users != nil {
 		mux.wrap = func(pattern string, h http.HandlerFunc) http.HandlerFunc {
 			return s.audit(pattern, s.guard(pattern, h))
@@ -142,6 +145,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("GET /metrics", s.scrape)
 	mux.HandleFunc("GET /api/v4/user", s.currentUser)
 	mux.HandleFunc("GET /api/v4/users", s.listUsers)
 	mux.HandleFunc("POST /api/v4/users", s.createUser)

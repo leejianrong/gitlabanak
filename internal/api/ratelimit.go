@@ -104,6 +104,7 @@ func (s *Server) limit(next http.Handler) http.Handler {
 				ok, wait = byToken.allow(cred)
 			}
 			if !ok {
+				s.limited.Add(1)
 				w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 				writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "Retry later"})
 				return
