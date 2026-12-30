@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { byStage, canRun, isLive, statusMark } from "./status";
+import { byStage, canRun, isLive, roleName, statusMark } from "./status";
 
 test("status marks say more than colour", () => {
   expect(statusMark("success")).toBe("✔ passed");
@@ -29,4 +29,9 @@ test("byStage keeps the order stages first appear in", () => {
     ["build", [1, 3]],
     ["test", [2]],
   ]);
+});
+
+test("roleName names the five roles", () => {
+  expect([10, 20, 30, 40, 50].map(roleName)).toEqual(["Guest", "Reporter", "Developer", "Maintainer", "Owner"]);
+  expect(roleName(99)).toBe("99");
 });

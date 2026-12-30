@@ -60,3 +60,11 @@ test("ownDestination leaves fragments, files and other sites to the browser", ()
   expect(ownDestination("https://elsewhere.example/", here)).toBeNull();
   expect(ownDestination("/api/v4/projects/7/repository/files/a/raw?ref=main", here)).toBeNull();
 });
+
+test("project creation, group and member routes", () => {
+  expect(match("/projects/new")).toEqual({ name: "newproject", namespace: 0 });
+  expect(match("/projects/new", "?namespace=4")).toEqual({ name: "newproject", namespace: 4 });
+  expect(match("/groups")).toEqual({ name: "groups" });
+  expect(match("/groups/4")).toEqual({ name: "group", id: 4 });
+  expect(match("/projects/7/members")).toEqual({ name: "members", id: 7 });
+});

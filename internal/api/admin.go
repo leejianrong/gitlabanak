@@ -54,20 +54,10 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		errs.BadRequest("project already exists").Write(w)
 		return
 	}
-	st, err := s.cfg.NewStore(in.ID, in.DefaultBranch)
-	if err != nil {
+	if _, err := s.addProject(in.ID, in.Path, in.DefaultBranch); err != nil {
 		errs.Internal(err.Error()).Write(w)
 		return
 	}
-	if s.cfg.SavePath != nil {
-		if err := s.cfg.SavePath(in.ID, in.Path); err != nil {
-			errs.Internal(err.Error()).Write(w)
-			return
-		}
-	}
-	p := &Project{ID: in.ID, Path: in.Path, DefaultBranch: in.DefaultBranch, Store: st}
-	s.projects[in.ID] = p
-	s.attach(p)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": in.ID, "default_branch": in.DefaultBranch, "path": in.Path})
 }
 
@@ -142,4 +132,21 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 		out[strconv.Itoa(p.ID)] = map[string]any{"default_branch": p.DefaultBranch, "branches": bs, "pipelines": pipes}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
+}
+
+// addProject creates the repository and registers the project. The caller holds s.mu.
+func (s *Server) addProject(id int, path, branch string) (*Project, error) {
+	st, err := s.cfg.NewStore(id, branch)
+	if err != nil {
+		return nil, err
+	}
+	if s.cfg.SavePath != nil {
+		if err := s.cfg.SavePath(id, path); err != nil {
+			return nil, err
+		}
+	}
+	p := &Project{ID: id, Path: path, DefaultBranch: branch, Store: st}
+	s.projects[id] = p
+	s.attach(p)
+	return p, nil
 }

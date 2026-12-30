@@ -55,7 +55,8 @@ In service mode the same address serves a web UI at `/`: sign in with a username
 - The sign-in cookie is HttpOnly and SameSite=Lax, and every write carries a CSRF token. The page is served with `Content-Security-Policy: default-src 'self'`, so it loads nothing from other sites and has no inline script or style; `tools/webcsp.sh` fails the build if that stops being true.
 - A new token or registration token is shown once, in the page, and is not stored there. Reload and it is gone.
 - File contents, traces, titles and descriptions are rendered as text, never as HTML.
-- Not there yet: creating projects and groups, members and roles, editing files, comments and review on merge requests, a diff for a merge request as a whole (open its commits), search. Use the API for those.
+- Projects and groups: anyone can create a project in their own namespace (`username/name`, and they own it) or a group; creating a project in a group needs maintainer on it (`POST /api/v4/projects`, `namespace_id`). Group owners and project maintainers manage members under Groups and a project's Members page. A username and a group path share one namespace, so a group cannot be named like a user or the other way round (roles are inherited by path prefix, so a clash would hand a group's members someone's projects).
+- Not there yet: transferring or deleting projects, forks, editing files, comments and review on merge requests, a diff for a merge request as a whole (open its commits), search. Use the API for those.
 - Keyboard: Tab reaches everything, the first stop is a "Skip to content" link, and every control has a visible focus ring.
 
 ## The one setting that matters

@@ -181,6 +181,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	mux.HandleFunc("POST /api/v4/groups/{id}/runners/reset_registration_token", s.resetGroupRegistration)
 	mux.HandleFunc("GET /api/v4/audit_events", s.listAudit)
 	mux.HandleFunc("GET /api/v4/projects", s.listProjects)
+	mux.HandleFunc("POST /api/v4/projects", s.createProjectAPI)
 	mux.HandleFunc("GET /api/v4/projects/{id}", s.getProject)
 	const files = "/api/v4/projects/{id}/repository/files/{path...}"
 	mux.HandleFunc("GET "+files, s.getFile)

@@ -104,3 +104,10 @@ export interface AuditEvent {
   path: string;
   status: number;
 }
+
+export interface Member {
+  id: number;
+  username: string;
+  name: string;
+  access_level: number;
+}

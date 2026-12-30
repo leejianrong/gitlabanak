@@ -73,6 +73,9 @@ func (s *Store) Create(ctx context.Context, n NewUser) (User, error) {
 	if !usernameRE.MatchString(n.Username) || (n.Password != "" && len(n.Password) < minPassword) {
 		return User{}, ErrInvalid
 	}
+	if s.exists(ctx, "SELECT 1 FROM groups WHERE lower(path) = lower(?1) OR substr(lower(path), 1, length(?1) + 1) = lower(?1) || '/'", n.Username) {
+		return User{}, ErrExists // a username and a group path are one namespace
+	}
 	var hash any
 	if n.Password != "" {
 		h, err := hashPassword(s.rand, n.Password)

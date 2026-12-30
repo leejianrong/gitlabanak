@@ -41,6 +41,10 @@ func (s *Store) CreateGroup(ctx context.Context, name, path string, creator int)
 	if name == "" {
 		name = path
 	}
+	top, _, _ := strings.Cut(path, "/")
+	if s.exists(ctx, "SELECT 1 FROM users WHERE lower(username) = lower(?)", top) {
+		return Group{}, ErrExists
+	}
 	now := s.now().UTC()
 	res, err := s.db.ExecContext(ctx, "INSERT INTO groups (name, path, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", name, path, now.Format(time.RFC3339))
 	if err != nil {
@@ -182,4 +186,10 @@ func (s *Store) GroupLevel(ctx context.Context, u User, groupID int) (int, error
 		return 0, nil
 	}
 	return int(level.Int64), err
+}
+
+// exists reports whether the query returns a row.
+func (s *Store) exists(ctx context.Context, query string, args ...any) bool {
+	var one int
+	return s.db.QueryRowContext(ctx, query, args...).Scan(&one) == nil
 }

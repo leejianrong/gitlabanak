@@ -35,3 +35,13 @@ export function byStage<T extends { stage: string }>(jobs: T[]): { stage: string
   }
   return out;
 }
+
+export const roles = [
+  { level: 10, name: "Guest" },
+  { level: 20, name: "Reporter" },
+  { level: 30, name: "Developer" },
+  { level: 40, name: "Maintainer" },
+  { level: 50, name: "Owner" },
+];
+
+export const roleName = (level: number): string => roles.find((r) => r.level === level)?.name ?? String(level);

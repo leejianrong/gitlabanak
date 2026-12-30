@@ -6,6 +6,7 @@
 </script>
 
 <h1>Projects</h1>
+<p><a href="/projects/new">New project</a></p>
 {#await projects}
   <p class="muted">Loading…</p>
 {:then list}
