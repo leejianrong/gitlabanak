@@ -27,6 +27,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "lint" {
 		os.Exit(lintCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	if len(os.Args) == 3 && (os.Args[1] == "backup" || os.Args[1] == "restore") {
+		if err := archive(os.Args[1], os.Getenv("GITLAB_DATA_DIR"), os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, os.Args[1]+":", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "error", err)
 		os.Exit(1)

@@ -53,15 +53,20 @@ Give `gitlab-runner register` that registration token; it receives a token of it
 
 ## Data and backup
 
-`GITLAB_DATA_DIR=/data` holds the repositories and the pipeline state. Back it up while the service is stopped, so the copy is consistent:
+`GITLAB_DATA_DIR=/data` holds the repositories, the pipeline state and, in service mode, the SQLite database. Back it up with the built-in command, which can run while the service is up: it takes a consistent snapshot of the database (`VACUUM INTO`) and copies the rest of the directory.
+
+```sh
+docker compose exec -T gitlabanak /gitlabanak backup - > gitlabanak-$(date +%F).tgz
+```
+
+Restore into an empty data directory, with the service stopped. `restore` refuses a directory that holds anything:
 
 ```sh
 docker compose stop gitlabanak
-docker run --rm -v gitlabanak_data:/data -v "$PWD":/backup alpine tar czf /backup/gitlabanak-$(date +%F).tgz -C /data .
-docker compose start gitlabanak
+docker run --rm -i -e GITLAB_DATA_DIR=/data -v gitlabanak_newdata:/data ghcr.io/leejianrong/gitlabanak:0.5.0 restore - < gitlabanak-2026-12-30.tgz
 ```
 
-Restore by extracting the archive into an empty volume with the service stopped. A backup that has never been restored is not a backup: try it once on another machine. The data directory now holds the SQLite database as well, so it must be backed up with the repositories. Consistent online backups are S2.
+(`0.5.0` predates these commands; use an image that has them.) A backup that has never been restored is not a backup: restore it once into a scratch volume and start the service on it. Keep the archive off the machine, and treat it like the database: it holds password hashes and token hashes.
 
 ## Upgrades
 
