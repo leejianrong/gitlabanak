@@ -20,7 +20,9 @@ docker compose up -d
 curl https://git.example.com/health
 ```
 
-`/health` says the process is up; `/ready` also checks the database, so point a load balancer or orchestrator at `/ready`. `docker stop` sends SIGTERM, and GitLabAnak finishes running requests (up to `GITLAB_SHUTDOWN_TIMEOUT`, 30 seconds) before it exits; give the container a `stop_grace_period` at least that long.
+`/health` says the process is up; `/ready` also checks the database, so point a load balancer or orchestrator at `/ready`. `/metrics` is for Prometheus. It needs an admin token, which Prometheus sends as `authorization: {credentials: <token>}` (an `Authorization: Bearer` header).
+
+`docker stop` sends SIGTERM, and GitLabAnak finishes running requests (up to `GITLAB_SHUTDOWN_TIMEOUT`, 30 seconds) before it exits; give the container a `stop_grace_period` at least that long.
 
 Keep `.env` out of git and out of logs: it holds the token. The compose file publishes no port for GitLabAnak itself, so only Caddy can reach it.
 
