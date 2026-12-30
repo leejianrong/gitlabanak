@@ -1,8 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import ProjectPage from "./ProjectPage.svelte";
+  import Projects from "./Projects.svelte";
   import SignIn from "./SignIn.svelte";
+  import { match } from "./routes";
   import { router } from "./router.svelte";
   import { session } from "./session.svelte";
+
+  const route = $derived(match(router.path));
 
   onMount(() => session.load());
 </script>
@@ -19,7 +24,14 @@
     <button onclick={() => session.logout()}>Sign out</button>
   </header>
   <main>
-    <p>You are on <code>{router.path}</code>. Screens arrive in the next stories.</p>
+    {#if route.name === "home"}
+      <Projects />
+    {:else if route.name === "project"}
+      <ProjectPage id={route.id} />
+    {:else}
+      <h1>Not found</h1>
+      <p><a href="/">Back to projects</a></p>
+    {/if}
   </main>
 {/if}
 
@@ -47,8 +59,15 @@
   main {
     padding: 1rem;
   }
-  .muted {
-    padding: 1rem;
+  :global(.muted) {
     color: #59636e;
+  }
+  :global(.error) {
+    color: #b42318;
+  }
+  :global(code) {
+    background: #f6f8fa;
+    padding: 0.1rem 0.3rem;
+    border-radius: 4px;
   }
 </style>
