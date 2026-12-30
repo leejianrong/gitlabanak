@@ -31,6 +31,7 @@ build: ## build the binary into bin/
 
 smoke: build ## run the real binary on a free port and check the basics
 	tools/smoke.sh
+	tools/smoke-service.sh
 
 demo: build ## run python-gitlab against the binary twice and compare (needs uv)
 	tools/demo.sh
