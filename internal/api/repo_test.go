@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
@@ -162,4 +163,44 @@ func TestRawFileReturnsTheExactBytes(t *testing.T) {
 
 func changeOf(path, content string) gitstore.Change {
 	return gitstore.Change{Op: gitstore.Update, Path: path, Content: []byte(content), Message: "update " + path}
+}
+
+func TestCommitDiff(t *testing.T) {
+	srv, st := fileServer(t)
+	add := commitFile(t, st, "main", "a.txt", "hello\n")
+	upd, err := st.Commit("main", gitstore.Change{Op: gitstore.Update, Path: "a.txt", Content: []byte("world\n"), Message: "change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := st.Commit("main", gitstore.Change{Op: gitstore.Create, Path: "b.bin", Content: []byte{0, 1, 2, 0}, Message: "bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	del, err := st.Commit("main", gitstore.Change{Op: gitstore.Delete, Path: "a.txt", Message: "rm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := func(sha string) map[string]any {
+		t.Helper()
+		_, all := list(t, srv.URL+"/api/v4/projects/100/repository/commits/"+sha+"/diff")
+		if len(all) != 1 {
+			t.Fatalf("%s: %d files, want 1: %v", sha, len(all), all)
+		}
+		return all[0]
+	}
+	if d := diff(add); d["new_file"] != true || d["new_path"] != "a.txt" || !strings.Contains(d["diff"].(string), "+hello") {
+		t.Errorf("added: %v", d)
+	}
+	if d := diff(upd); d["new_file"] != false || !strings.Contains(d["diff"].(string), "-hello\n+world") || !strings.HasPrefix(d["diff"].(string), "@@") {
+		t.Errorf("updated: %v", d)
+	}
+	if d := diff(bin); d["binary"] != true || d["diff"] != "" {
+		t.Errorf("binary: %v", d)
+	}
+	if d := diff(del); d["deleted_file"] != true || d["old_path"] != "a.txt" || !strings.Contains(d["diff"].(string), "-world") {
+		t.Errorf("deleted: %v", d)
+	}
+	if code, _ := get(t, srv.URL+"/api/v4/projects/100/repository/commits/deadbeef/diff", auth); code != 404 {
+		t.Errorf("unknown commit: %d", code)
+	}
 }

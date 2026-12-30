@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import CommitPage from "./CommitPage.svelte";
+  import Commits from "./Commits.svelte";
   import FileView from "./FileView.svelte";
   import ProjectPage from "./ProjectPage.svelte";
   import Projects from "./Projects.svelte";
@@ -34,6 +36,10 @@
       <RepoTree id={route.id} ref={route.ref} path={route.path} />
     {:else if route.name === "blob"}
       <FileView id={route.id} ref={route.ref} path={route.path} />
+    {:else if route.name === "commits"}
+      <Commits id={route.id} ref={route.ref} page={route.page} />
+    {:else if route.name === "commit"}
+      <CommitPage id={route.id} sha={route.sha} />
     {:else}
       <h1>Not found</h1>
       <p><a href="/">Back to projects</a></p>

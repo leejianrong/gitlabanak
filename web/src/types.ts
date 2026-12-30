@@ -32,3 +32,23 @@ export interface RepoFile {
   size: number;
   content: string;
 }
+
+export interface Commit {
+  id: string;
+  short_id: string;
+  title: string;
+  message: string;
+  author_name: string;
+  committed_date: string;
+  parent_ids: string[];
+}
+
+export interface FileDiff {
+  old_path: string;
+  new_path: string;
+  new_file: boolean;
+  deleted_file: boolean;
+  renamed_file: boolean;
+  binary: boolean;
+  diff: string;
+}

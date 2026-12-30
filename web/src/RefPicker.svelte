@@ -4,7 +4,7 @@
   import { session } from "./session.svelte";
   import type { Named } from "./types";
 
-  let { id, current }: { id: number; current: string } = $props();
+  let { id, current, to = (ref: string) => treeLink(id, ref) }: { id: number; current: string; to?: (ref: string) => string } = $props();
 
   const refs = $derived(
     Promise.all([
@@ -17,7 +17,7 @@
 {#await refs then [branches, tags]}
   <label>
     Ref
-    <select value={current} onchange={(e) => router.go(treeLink(id, e.currentTarget.value))}>
+    <select value={current} onchange={(e) => router.go(to(e.currentTarget.value))}>
       {#if !branches.some((b) => b.name === current) && !tags.some((t) => t.name === current)}
         <option value={current}>{current}</option>
       {/if}
