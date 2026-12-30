@@ -49,11 +49,11 @@ None. Q33 to Q37 (running it as a service, `docs/PLAN-SERVICE.md`) were decided 
 | Q35 | Web UI | DECIDED | A proper UI in Svelte, Vite and TypeScript, built after S1 and S2 and embedded in the binary. Toolchain decided in ADR-0008. | PLAN-SERVICE S3 |
 | Q36 | State storage for service mode | DECIDED | SQLite (pure-Go driver, its own ADR) with numbered migrations, in service mode only. | PLAN-SERVICE S2 |
 | Q37 | Test double vs service | DECIDED | Service behaviour behind `GITLAB_MODE=service`, test-double defaults unchanged. | PLAN-SERVICE §Roadmap |
-| Q38 | OIDC implementation | PROPOSED | Use a maintained library (coreos/go-oidc) rather than hand-written ID token verification; a bug there is an authentication bypass. Needs ADR-0009. | PLAN-SERVICE S4a |
-| Q39 | SSH transport | PROPOSED | `golang.org/x/crypto/ssh`, already in the module through ADR-0007, serving the same gitstore paths and authorization as HTTP. | PLAN-SERVICE S4a |
-| Q40 | Webhook scope | PROPOSED | Project hooks for push, tag push, merge request, pipeline and issue events. No system or group hooks. | PLAN-SERVICE S4b |
-| Q41 | Webhook targets | PROPOSED | Refuse loopback, private and link-local addresses by default; `GITLAB_WEBHOOK_ALLOW_PRIVATE=true` for homelabs that need them. | PLAN-SERVICE S4b |
-| Q42 | Merge conflicts | PROPOSED | A line-level three-way text merge written in gitstore and checked against `git merge-file`; binary files and overlapping edits are conflicts. | PLAN-SERVICE S4b |
+| Q38 | OIDC implementation | DECIDED | Use a maintained library (coreos/go-oidc) rather than hand-written ID token verification; a bug there is an authentication bypass. Needs ADR-0009. | PLAN-SERVICE S4a, ADR-0009 |
+| Q39 | SSH transport | DECIDED | `golang.org/x/crypto/ssh`, already in the module through ADR-0007, serving the same gitstore paths and authorization as HTTP. | PLAN-SERVICE S4a, ADR-0009 |
+| Q40 | Webhook scope | DECIDED | Project hooks for push, tag push, merge request, pipeline and issue events. No system or group hooks. | PLAN-SERVICE S4b, ADR-0009 |
+| Q41 | Webhook targets | DECIDED | Refuse loopback, private and link-local addresses by default; `GITLAB_WEBHOOK_ALLOW_PRIVATE=true` for homelabs that need them. | PLAN-SERVICE S4b, ADR-0009 |
+| Q42 | Merge conflicts | DECIDED | A line-level three-way text merge written in gitstore and checked against `git merge-file`; binary files and overlapping edits are conflicts. | PLAN-SERVICE S4b, ADR-0009 |
 
 ## Coverage
 
