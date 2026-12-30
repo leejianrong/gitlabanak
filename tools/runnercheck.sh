@@ -100,6 +100,7 @@ echo "failing pipeline failed and skipped the later stage"
 # A restart keeps pipelines, traces and artifacts (the container has a data volume).
 good_id=$(api "pipelines?ref=good" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
 compile_id=$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="compile"][0])')
+docker logs "$sid" 2>&1 | grep -E '"level":"(ERROR|WARN)"' | head -5 || true # state that failed to save is only logged
 docker stop "$sid" >/dev/null
 start() { docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image"; }
 sid=$(start)
