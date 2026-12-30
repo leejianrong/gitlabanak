@@ -1,50 +1,26 @@
 package api
 
 import (
-	"errors"
-	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
-// With Config.StateDir set, pipelines are kept on disk: <dir>/pipelines/<project>.yaml holds
-// every pipeline and job of a project, and <dir>/jobs/<job>.trace and .artifact hold the bytes.
-// Writes are best effort: a failure is logged and the request still succeeds, because a test
-// double that fails a runner's request over a full disk is worse than one that forgets.
+// With Config.State set, pipelines, merge requests, traces and artifacts are kept there and
+// reloaded at start. Writes are best effort: a failure is logged and the request still succeeds,
+// because a test double that fails a runner's request over a full disk is worse than one that
+// forgets.
 
-func (s *Server) stateFile(parts ...string) string {
-	return filepath.Join(append([]string{s.cfg.StateDir}, parts...)...)
-}
-
-func (s *Server) writeState(path string, data []byte, appendTo bool) {
-	if s.cfg.StateDir == "" {
-		return
-	}
-	err := os.MkdirAll(filepath.Dir(path), 0o755)
-	if err == nil && appendTo {
-		var f *os.File
-		if f, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			_, err = f.Write(data)
-			err = errors.Join(err, f.Close())
-		}
-	} else if err == nil {
-		tmp := path + ".tmp"
-		if err = os.WriteFile(tmp, data, 0o644); err == nil {
-			err = os.Rename(tmp, path)
-		}
-	}
+// keep logs a failed write to the state store.
+func keep(what string, err error) {
 	if err != nil {
-		slog.Error("keeping state", "path", path, "error", err)
+		slog.Error("keeping state", "what", what, "error", err)
 	}
 }
 
 // savePipelines writes a project's pipelines and jobs. Callers hold s.runMu.
 func (s *Server) savePipelines(p *Project) {
-	if s.cfg.StateDir == "" {
+	if s.cfg.State == nil {
 		return
 	}
 	data, err := yaml.Marshal(p.pipes.snapshot())
@@ -52,12 +28,12 @@ func (s *Server) savePipelines(p *Project) {
 		slog.Error("encoding pipelines", "project", p.ID, "error", err)
 		return
 	}
-	s.writeState(s.stateFile("pipelines", strconv.Itoa(p.ID)+".yaml"), data, false)
+	keep("pipelines", s.cfg.State.SaveSnapshot("pipelines", p.ID, data))
 }
 
 // saveMRs writes a project's merge requests.
 func (s *Server) saveMRs(p *Project) {
-	if s.cfg.StateDir == "" {
+	if s.cfg.State == nil {
 		return
 	}
 	p.mrs.mu.Lock()
@@ -67,15 +43,12 @@ func (s *Server) saveMRs(p *Project) {
 		slog.Error("encoding merge requests", "project", p.ID, "error", err)
 		return
 	}
-	s.writeState(s.stateFile("merge_requests", strconv.Itoa(p.ID)+".yaml"), data, false)
+	keep("merge requests", s.cfg.State.SaveSnapshot("merge_requests", p.ID, data))
 }
 
 func (s *Server) restoreMRs(p *Project) error {
-	data, err := os.ReadFile(s.stateFile("merge_requests", strconv.Itoa(p.ID)+".yaml"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err == nil {
+	data, err := s.cfg.State.LoadSnapshot("merge_requests", p.ID)
+	if err == nil && data != nil {
 		err = yaml.Unmarshal(data, &p.mrs.list)
 	}
 	for _, mr := range p.mrs.list {
@@ -84,14 +57,10 @@ func (s *Server) restoreMRs(p *Project) error {
 	return err
 }
 
-func (s *Server) jobFile(id int, kind string) string {
-	return s.stateFile("jobs", strconv.Itoa(id)+"."+kind)
-}
-
 // restore reloads the pipelines of every open project. A job that was running when the server
 // stopped cannot be resumed, so it is marked failed.
 func (s *Server) restore() error {
-	if s.cfg.StateDir == "" {
+	if s.cfg.State == nil {
 		return nil
 	}
 	s.runMu.Lock()
@@ -100,24 +69,24 @@ func (s *Server) restore() error {
 		if err := s.restoreMRs(p); err != nil {
 			return err
 		}
-		data, err := os.ReadFile(s.stateFile("pipelines", strconv.Itoa(p.ID)+".yaml"))
-		if errors.Is(err, fs.ErrNotExist) {
+		data, err := s.cfg.State.LoadSnapshot("pipelines", p.ID)
+		if err != nil {
+			return err
+		}
+		if data == nil {
 			continue
 		}
 		var list []*Pipeline
-		if err == nil {
-			err = yaml.Unmarshal(data, &list)
-		}
-		if err != nil {
+		if err := yaml.Unmarshal(data, &list); err != nil {
 			return err
 		}
 		for _, pl := range list {
 			s.pipelineIDs.Store(max(s.pipelineIDs.Load(), int64(pl.ID)))
 			for _, j := range pl.Jobs {
 				s.jobIDs.Store(max(s.jobIDs.Load(), int64(j.ID)))
-				j.Trace, _ = os.ReadFile(s.jobFile(j.ID, "trace"))
+				j.Trace, _ = s.cfg.State.Trace(j.ID)
 				if j.Artifact != nil {
-					if j.Artifact.Data, err = os.ReadFile(s.jobFile(j.ID, "artifact")); err != nil {
+					if j.Artifact.Data, _ = s.cfg.State.Artifact(j.ID); j.Artifact.Data == nil {
 						j.Artifact = nil
 					}
 				}

@@ -22,6 +22,7 @@ import (
 	"github.com/leejianrong/gitlabanak/internal/accounts"
 	"github.com/leejianrong/gitlabanak/internal/errs"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
+	"github.com/leejianrong/gitlabanak/internal/state"
 )
 
 type Project struct {
@@ -52,7 +53,7 @@ type Config struct {
 	SavePath                        func(id int, path string) error // keeps a project's clone path across restarts
 	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
 	Ready                           func(context.Context) error     // nil means always ready; service mode pings the database
-	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
+	State                           state.Store                     // when set, pipelines, merge requests, traces and artifacts are kept here
 	ExternalURL                     string                          // scheme and host clients reach us on (behind a TLS proxy); empty means http plus the Host header
 	RatePerToken, RatePerIP         int                             // requests a minute for each token and each client address; 0 means no limit
 	Users                           *accounts.Store                 // service mode only; nil means the test double's one fixed user

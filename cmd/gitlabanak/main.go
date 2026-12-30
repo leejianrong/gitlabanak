@@ -21,6 +21,7 @@ import (
 	"github.com/leejianrong/gitlabanak/internal/api"
 	"github.com/leejianrong/gitlabanak/internal/db"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
+	"github.com/leejianrong/gitlabanak/internal/state"
 )
 
 func main() {
@@ -87,19 +88,20 @@ func run() error {
 		Default:          api.ProjectSpec{ID: id, Path: env("GITLAB_DEFAULT_PROJECT_PATH", "group/project"), DefaultBranch: branch},
 		NewStore:         func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
 	}
-	if dir := os.Getenv("GITLAB_DATA_DIR"); dir != "" {
-		if err := persist(&cfg, filepath.Join(dir, "projects")); err != nil {
-			return err
-		}
-		cfg.StateDir = filepath.Join(dir, "state")
-	}
-	database, err := openMode(env("GITLAB_MODE", "double"), os.Getenv("GITLAB_DATA_DIR"))
+	dir := os.Getenv("GITLAB_DATA_DIR")
+	database, err := openMode(env("GITLAB_MODE", "double"), dir)
 	if err != nil {
 		return err
 	}
-	if database != nil {
+	switch {
+	case database != nil: // service mode: the registry, snapshots and traces are in the database
 		defer func() { _ = database.Close() }()
 		cfg.Ready = database.PingContext
+		sq := state.NewSQL(database, filepath.Join(dir, "artifacts"))
+		cfg.State = sq
+		if err := persist(&cfg, filepath.Join(dir, "projects"), sq.SaveProject, sq.ProjectPath); err != nil {
+			return err
+		}
 		cfg.Users = accounts.New(database, nil, nil)
 		if err := cfg.Users.EnsureRoot(context.Background()); err != nil {
 			return err
@@ -108,6 +110,13 @@ func run() error {
 		if err := cfg.Users.EnsureToken(context.Background(), 1, "bootstrap", token, []string{"api"}); err != nil {
 			return err
 		}
+	case dir != "":
+		root := filepath.Join(dir, "projects")
+		save, saved := sidecars(root)
+		if err := persist(&cfg, root, save, saved); err != nil {
+			return err
+		}
+		cfg.State = state.Files(filepath.Join(dir, "state"))
 	}
 	handler, err := api.New(cfg)
 	if err != nil {
@@ -148,19 +157,26 @@ func serve(stop context.Context, srv *http.Server, ln net.Listener, grace time.D
 	return srv.Shutdown(ctx)
 }
 
-// persist keeps every project as a bare git repository under root, and reopens the ones
-// already there so a restart loses nothing.
-func persist(cfg *api.Config, root string) error {
-	path := func(id int) string { return filepath.Join(root, strconv.Itoa(id)+".git") }
-	cfg.NewStore = func(id int, branch string) (*gitstore.Store, error) { return gitstore.Open(path(id), branch) }
-	cfg.WipeAll = func() error { return os.RemoveAll(root) }
+// sidecars remembers a project's clone path in <root>/<id>.path, for the test double.
+func sidecars(root string) (save func(int, string) error, saved func(int) (string, bool)) {
 	sidecar := func(id int) string { return filepath.Join(root, strconv.Itoa(id)+".path") }
-	cfg.SavePath = func(id int, p string) error {
+	save = func(id int, p string) error {
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			return err
 		}
 		return os.WriteFile(sidecar(id), []byte(p), 0o644)
 	}
+	saved = func(id int) (string, bool) { p, err := os.ReadFile(sidecar(id)); return string(p), err == nil }
+	return save, saved
+}
+
+// persist keeps every project as a bare git repository under root, and reopens the ones
+// already there so a restart loses nothing.
+func persist(cfg *api.Config, root string, save func(id int, path string) error, saved func(id int) (string, bool)) error {
+	path := func(id int) string { return filepath.Join(root, strconv.Itoa(id)+".git") }
+	cfg.NewStore = func(id int, branch string) (*gitstore.Store, error) { return gitstore.Open(path(id), branch) }
+	cfg.WipeAll = func() error { return os.RemoveAll(root) }
+	cfg.SavePath = save
 
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -183,8 +199,8 @@ func persist(cfg *api.Config, root string) error {
 			return err
 		}
 		clonePath := fmt.Sprintf("group/project-%d", id)
-		if saved, err := os.ReadFile(sidecar(id)); err == nil {
-			clonePath = string(saved)
+		if p, ok := saved(id); ok {
+			clonePath = p
 		}
 		cfg.Extra = append(cfg.Extra, &api.Project{ID: id, Path: clonePath, DefaultBranch: b, Store: st})
 	}

@@ -50,7 +50,7 @@ GITLAB_PRIVATE_TOKEN=secret bin/gitlabanak        # listens on :8080
 | `GITLAB_DEFAULT_PROJECT_ID` | `100` | The one project that exists at start |
 | `GITLAB_DEFAULT_PROJECT_PATH` | `group/project` | Clone path of the default project |
 | `GITLAB_DEFAULT_BRANCH` | `main` | |
-| `GITLAB_DATA_DIR` | unset | If set, projects are kept as bare git repositories under `<dir>/projects/`, and pipelines, jobs, traces and artifacts under `<dir>/state/`, and all are reopened at start. A job that was running at shutdown comes back failed. Unset means memory only, nothing written to disk |
+| `GITLAB_DATA_DIR` | unset | If set, projects are kept as bare git repositories under `<dir>/projects/`, and pipelines, jobs, traces and artifacts under `<dir>/state/`, and all are reopened at start. A job that was running at shutdown comes back failed. In service mode the project list, pipelines, merge requests and traces are rows in the SQLite database instead, and only repositories (`projects/`) and artifact bytes (`artifacts/`) are files. Unset means memory only, nothing written to disk |
 | `GITLAB_MODE` | `double` | `double` is the test double. `service` keeps state in SQLite at `<GITLAB_DATA_DIR>/gitlabanak.db` and needs `GITLAB_DATA_DIR`; see docs/PLAN-SERVICE.md |
 | `GITLAB_RATE_PER_TOKEN`, `GITLAB_RATE_PER_IP` | `600`, `3000` in service mode; `0` (no limit) in the double | Requests a minute for each token and each client address. Over the limit is 429 with `Retry-After`. Behind a proxy (`GITLAB_EXTERNAL_URL` set) the address is the last entry of `X-Forwarded-For` |
 | `GITLAB_SHUTDOWN_TIMEOUT` | `30s` | On SIGTERM or SIGINT the server stops accepting, lets running requests (a push in flight) finish for up to this long, then closes the database |
