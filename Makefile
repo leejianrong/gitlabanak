@@ -4,7 +4,7 @@ BIN := bin
 IMAGE ?= gitlabanak:dev
 GOPKGDIRS = $(shell go list -f '{{.Dir}}' ./...)
 
-.PHONY: help unitcheck fmtcheck vet lint tidycheck test build smoke demo image imagecheck runnercheck conformance consumer xbuild vulncheck check ci hooks
+.PHONY: help web build-ui unitcheck fmtcheck vet lint tidycheck test build smoke demo image imagecheck runnercheck conformance consumer xbuild vulncheck check ci hooks
 
 help: ## list targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -58,6 +58,13 @@ xbuild: ## cross-compile linux amd64 and arm64
 
 vulncheck: ## govulncheck (fails only on vulnerabilities our code can reach)
 	go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+web: ## build the UI: install from the lockfile without scripts, check, test, build, audit, size budget (needs Node)
+	cd web && npm ci --ignore-scripts && npm run check && npm test && npm run build && npm audit --audit-level=high
+	tools/webbudget.sh web/dist
+
+build-ui: web ## the binary with the UI embedded
+	go build -tags ui -o bin/gitlabanak ./cmd/gitlabanak
 
 unitcheck: ## systemd-analyze verify on the example unit (skipped where systemd is missing)
 	@command -v systemd-analyze >/dev/null || { echo "unitcheck: systemd-analyze not found, skipped"; exit 0; }; \
