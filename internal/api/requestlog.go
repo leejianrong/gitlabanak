@@ -64,7 +64,7 @@ func (l *requestLog) all() []loggedRequest {
 // Health checks and admin calls are not logged: they would drown the requests a test cares about.
 func (s *Server) record(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/_admin/") {
+		if isProbe(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/_admin/") {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -1,7 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"github.com/leejianrong/gitlabanak/internal/gitstore"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,5 +95,24 @@ func TestPanicReturns500AndServerKeepsServing(t *testing.T) {
 	}
 	if code, _ := get(t, srv.URL+"/ok", nil); code != 200 {
 		t.Fatalf("next request = %d", code)
+	}
+}
+
+func TestReadyReflectsTheDatabaseAndNeedsNoToken(t *testing.T) {
+	var down error
+	h, err := New(Config{Token: token, Default: ProjectSpec{ID: 100, Path: "group/project", DefaultBranch: "main"},
+		NewStore: func(_ int, branch string) (*gitstore.Store, error) { return gitstore.New(branch) },
+		Ready:    func(context.Context) error { return down }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	if code, _ := get(t, srv.URL+"/ready", nil); code != 200 {
+		t.Fatalf("ready = %d, want 200", code)
+	}
+	down = errors.New("database is closed")
+	if code, body := get(t, srv.URL+"/ready", nil); code != 503 || body["status"] != "not ready" {
+		t.Fatalf("ready = %d %v, want 503", code, body)
 	}
 }

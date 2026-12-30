@@ -16,7 +16,7 @@ func (s *Server) guard(pattern string, h http.HandlerFunc) http.HandlerFunc {
 		method, path = "", pattern
 	}
 	switch {
-	case path == "/health", path == "/", isRunnerRoute(path), strings.Contains(path, "/members"):
+	case isProbe(path), path == "/", isRunnerRoute(path), strings.Contains(path, "/members"):
 		return h // no token needed; git (GIT-71) and runners (GIT-72) have their own checks; members check inline
 	case path == "/api/v4/user", path == "/api/v4/projects", path == "/api/v4/ci/lint",
 		strings.HasPrefix(path, "/api/v4/groups"), strings.Contains(path, "personal_access_tokens"),
@@ -61,3 +61,6 @@ func (s *Server) needRole(level int, h http.HandlerFunc) http.HandlerFunc {
 		}
 	}
 }
+
+// isProbe is true for the endpoints a load balancer calls: no token, no rate limit, not logged.
+func isProbe(path string) bool { return path == "/health" || path == "/ready" }

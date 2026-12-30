@@ -98,7 +98,7 @@ func (s *Server) limit(next http.Handler) http.Handler {
 	byIP := &limiter{perMinute: s.cfg.RatePerIP, now: s.now}
 	byToken := &limiter{perMinute: s.cfg.RatePerToken, now: s.now}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" {
+		if !isProbe(r.URL.Path) {
 			ok, wait := byIP.allow(s.clientIP(r))
 			if cred := credential(r); ok && cred != "" {
 				ok, wait = byToken.allow(cred)

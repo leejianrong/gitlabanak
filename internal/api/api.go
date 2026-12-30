@@ -51,6 +51,7 @@ type Config struct {
 	WipeAll                         func() error
 	SavePath                        func(id int, path string) error // keeps a project's clone path across restarts
 	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
+	Ready                           func(context.Context) error     // nil means always ready; service mode pings the database
 	StateDir                        string                          // when set, pipelines, traces and artifacts are kept here
 	ExternalURL                     string                          // scheme and host clients reach us on (behind a TLS proxy); empty means http plus the Host header
 	RatePerToken, RatePerIP         int                             // requests a minute for each token and each client address; 0 means no limit
@@ -132,6 +133,13 @@ func build(cfg Config) (*Server, http.Handler, error) {
 		}
 	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		if cfg.Ready != nil && cfg.Ready(r.Context()) != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not ready"})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/v4/user", s.currentUser)
@@ -308,7 +316,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" && !isRunnerRoute(r.URL.Path) {
+		if !isProbe(r.URL.Path) && !isRunnerRoute(r.URL.Path) {
 			var ok bool
 			if r, ok = s.authenticate(r); !ok {
 				w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`) // git only sends credentials after a challenge

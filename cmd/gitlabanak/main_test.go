@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leejianrong/gitlabanak/internal/api"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
@@ -131,5 +133,50 @@ func TestOpenMode(t *testing.T) {
 	_ = d.Close()
 	if _, err := os.Stat(filepath.Join(dir, "gitlabanak.db")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A request that is running when the stop signal arrives finishes; a new one is refused.
+func TestServeLetsARunningRequestFinishOnShutdown(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		_, _ = io.WriteString(w, "done")
+	})}
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, signal := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	go func() { served <- serve(stop, srv, ln, 10*time.Second) }()
+
+	got := make(chan string, 1)
+	go func() {
+		req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://"+ln.Addr().String()+"/", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			got <- err.Error()
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		got <- string(b)
+	}()
+	<-started
+	signal()
+	time.Sleep(50 * time.Millisecond) // let Shutdown close the listener
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://"+ln.Addr().String()+"/", nil)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a new request was accepted after the stop signal")
+	}
+	close(release)
+	if body := <-got; body != "done" {
+		t.Fatalf("running request got %q, want done", body)
+	}
+	if err := <-served; err != nil {
+		t.Fatalf("serve returned %v after a clean stop", err)
 	}
 }

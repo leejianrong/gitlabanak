@@ -10,9 +10,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/leejianrong/gitlabanak/internal/accounts"
@@ -90,6 +92,7 @@ func run() error {
 	}
 	if database != nil {
 		defer func() { _ = database.Close() }()
+		cfg.Ready = database.PingContext
 		cfg.Users = accounts.New(database, nil, nil)
 		if err := cfg.Users.EnsureRoot(context.Background()); err != nil {
 			return err
@@ -113,7 +116,29 @@ func run() error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	slog.Info("listening", "addr", ln.Addr().String(), "project", id, "branch", branch)
-	return srv.Serve(ln)
+	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	grace, err := time.ParseDuration(env("GITLAB_SHUTDOWN_TIMEOUT", "30s"))
+	if err != nil {
+		return &configError{"GITLAB_SHUTDOWN_TIMEOUT must be a duration such as 30s"}
+	}
+	return serve(stop, srv, ln, grace)
+}
+
+// serve runs srv until stop is done, then stops accepting and gives running requests up to
+// grace to finish, so a push in flight is not cut. The caller closes the database after.
+func serve(stop context.Context, srv *http.Server, ln net.Listener, grace time.Duration) error {
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(ln) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-stop.Done():
+	}
+	slog.Info("stopping", "grace", grace.String())
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	return srv.Shutdown(ctx)
 }
 
 // persist keeps every project as a bare git repository under root, and reopens the ones
