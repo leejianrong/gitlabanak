@@ -63,7 +63,7 @@ unitcheck: ## systemd-analyze verify on the example unit (skipped where systemd 
 	@command -v systemd-analyze >/dev/null || { echo "unitcheck: systemd-analyze not found, skipped"; exit 0; }; \
 	mkdir -p bin; \
 	sed 's|/usr/local/bin/gitlabanak|/usr/bin/true|; s|^User=.*|User=root|; s|^Group=.*|Group=root|' examples/deploy/gitlabanak.service >bin/unitcheck.service; \
-	out=$$(systemd-analyze verify bin/unitcheck.service 2>&1); [ -z "$$out" ] || { echo "$$out"; exit 1; } # verify exits 0 on a parse error
+	out=$$(systemd-analyze verify bin/unitcheck.service 2>&1 | grep unitcheck.service); [ -z "$$out" ] || { echo "$$out"; exit 1; } # verify exits 0 on a parse error, and warns about the host's own units
 
 check: fmtcheck vet lint tidycheck unitcheck ## fast static gates
 
