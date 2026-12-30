@@ -1,13 +1,16 @@
 #!/bin/sh
 # Registers the real gitlab-runner (shell executor) against the image, runs a two-stage pipeline
 # with an artifact to success, and runs a failing pipeline to failed with the later stage skipped.
-# Needs docker. Usage: tools/runnercheck.sh <image>   (docs/spike-runner.md has the background)
+# MODE=service runs the image in service mode: the runner registers with a group registration token.
+# Needs docker. Usage: [MODE=service] tools/runnercheck.sh <image>   (docs/spike-runner.md has the background)
 set -eu
 image=${1:?usage: runnercheck.sh <image>}
+mode=${MODE:-double}
 runner=${RUNNER_IMAGE:-gitlab/gitlab-runner:latest}
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 cfg=$(mktemp -d)
-sid=$(docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image")
+start() { docker run -d --rm --network host -e GITLAB_MODE="$mode" -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image"; }
+sid=$(start)
 cleanup() {
 	docker rm -f "$sid" >/dev/null 2>&1 || true
 	docker rm -f runnercheck >/dev/null 2>&1 || true
@@ -17,9 +20,18 @@ cleanup() {
 }
 trap cleanup EXIT
 until curl -sf "127.0.0.1:$port/health" >/dev/null; do sleep 0.1; done
-docker run --rm --network host -v "$cfg:/etc/gitlab-runner" "$runner" register --non-interactive \
-	--url "http://127.0.0.1:$port" --token glrt-runnercheck --executor shell --name runnercheck >/dev/null 2>&1 ||
-	{ echo "runner registration failed"; exit 1; }
+register() { docker run --rm --network host -v "$cfg:/etc/gitlab-runner" "$runner" register --non-interactive --url "http://127.0.0.1:$port" --executor shell --name runnercheck "$@" >/dev/null 2>&1; }
+if [ "$mode" = service ]; then
+	adm() { curl -s -H 'PRIVATE-TOKEN: runnercheck-token' -H 'Content-Type: application/json' "$@"; }
+	jget() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+	register --registration-token grt-made-up && { echo "runner registered with a made-up token"; exit 1; }
+	gid=$(adm -d '{"path":"group"}' "127.0.0.1:$port/api/v4/groups" | jget id)
+	reg=$(adm -X POST "127.0.0.1:$port/api/v4/groups/$gid/runners/reset_registration_token" | jget token)
+	register --registration-token "$reg" || { echo "runner registration failed"; exit 1; }
+	echo "made-up token refused, group registration token accepted"
+else
+	register --token glrt-runnercheck || { echo "runner registration failed"; exit 1; }
+fi
 docker run -d --rm --name runnercheck --network host -v "$cfg:/etc/gitlab-runner" "$runner" run >/dev/null
 polls=0
 for _ in $(seq 1 60); do
@@ -89,7 +101,8 @@ echo "failing pipeline failed and skipped the later stage"
 good_id=$(api "pipelines?ref=good" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
 compile_id=$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="compile"][0])')
 docker stop "$sid" >/dev/null
-sid=$(docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image")
+start() { docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image"; }
+sid=$(start)
 until curl -sf "127.0.0.1:$port/health" >/dev/null; do sleep 0.1; done
 [ "$(api "pipelines/$pid/jobs" | python3 -c 'import json,sys; print(",".join(sorted(j["name"]+"="+j["status"] for j in json.load(sys.stdin))))')" = "$states" ] || { echo "pipeline lost its jobs across a restart"; exit 1; }
 [ "$(api "jobs/$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="unit"][0])')/trace")" = "$trace" ] || { echo "trace changed across a restart"; exit 1; }
