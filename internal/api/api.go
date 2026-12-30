@@ -152,6 +152,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	if s.cfg.Users != nil {
 		s.logins = &limiter{perMinute: loginsPerMin, now: s.now}
 		mux.HandleFunc("POST /api/v4/session", s.login)
+		mux.HandleFunc("GET /api/v4/session", s.currentSession)
 		mux.HandleFunc("DELETE /api/v4/session", s.logout)
 	}
 	mux.HandleFunc("GET /api/v4/user", s.currentUser)

@@ -73,6 +73,12 @@ func TestBrowserSessionLoginCSRFAndLogout(t *testing.T) {
 	if _, me := browser(t, "GET", srv.URL+"/api/v4/user", c.Value, "", ""); !strings.Contains(me, `"ana"`) {
 		t.Errorf("a read with the cookie: %s", me)
 	}
+	if _, again := browser(t, "GET", srv.URL+"/api/v4/session", c.Value, "", ""); !strings.Contains(again, out.CSRF) || !strings.Contains(again, `"ana"`) {
+		t.Errorf("GET /session after a reload: %s", again)
+	}
+	if code, _ := get(t, srv.URL+"/api/v4/session", auth); code != 401 {
+		t.Errorf("GET /session with a token and no cookie: %d", code)
+	}
 	tokenURL := fmt.Sprintf("%s/api/v4/users/%d/personal_access_tokens", srv.URL, id)
 	if r, _ := browser(t, "POST", tokenURL, c.Value, "", `{}`); r.StatusCode != 401 {
 		t.Errorf("a write with the cookie and no CSRF header: %d", r.StatusCode)

@@ -89,3 +89,15 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	s.setSessionCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// currentSession tells a page that has just loaded who it is signed in as, and gives it the CSRF
+// token again, since the page keeps that in memory only.
+func (s *Server) currentSession(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(sessionCookie)
+	p, ok := caller(r)
+	if err != nil || !ok {
+		errs.Unauthorized.Write(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": userJSON(r, p.user), "csrf_token": csrfToken(c.Value)})
+}
