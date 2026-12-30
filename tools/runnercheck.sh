@@ -107,7 +107,12 @@ sid=$(start)
 until curl -sf "127.0.0.1:$port/health" >/dev/null; do sleep 0.1; done
 raw=$(api "pipelines/$pid/jobs")
 after=$(echo "$raw" | python3 -c 'import json,sys; print(",".join(sorted(j["name"]+"="+j["status"] for j in json.load(sys.stdin))))' 2>/dev/null || echo "$raw")
-[ "$after" = "$states" ] || { echo "pipeline lost its jobs across a restart: before [$states] after [$after]"; exit 1; }
+[ "$after" = "$states" ] || {
+	echo "pipeline lost its jobs across a restart: before [$states] after [$after]"
+	api "pipelines" | head -c 600; echo
+	docker logs "$sid" 2>&1 | head -8
+	exit 1
+}
 [ "$(api "jobs/$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="unit"][0])')/trace")" = "$trace" ] || { echo "trace changed across a restart"; exit 1; }
 [ "$(api "jobs/$compile_id/artifacts" | head -c 2)" = "PK" ] || { echo "artifact lost across a restart"; exit 1; }
 echo "pipelines, traces and artifacts survived a restart"
