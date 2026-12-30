@@ -1,0 +1,50 @@
+# GitLabAnak under systemd, in service mode, behind a TLS proxy (see docs/deploy.md).
+#   sudo install -m 0755 gitlabanak /usr/local/bin/gitlabanak
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin gitlabanak
+#   sudo install -d -m 0750 /etc/gitlabanak      # then create /etc/gitlabanak/env, mode 0600, owner root
+#   sudo cp gitlabanak.service /etc/systemd/system/ && sudo systemctl enable --now gitlabanak
+# /etc/gitlabanak/env holds GITLAB_PRIVATE_TOKEN=... and GITLAB_EXTERNAL_URL=https://git.example.com
+[Unit]
+Description=GitLabAnak, a small GitLab-compatible forge
+Documentation=https://github.com/leejianrong/gitlabanak/blob/main/docs/deploy.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gitlabanak
+Group=gitlabanak
+EnvironmentFile=/etc/gitlabanak/env
+Environment=GITLAB_MODE=service
+Environment=GITLAB_DATA_DIR=/var/lib/gitlabanak
+Environment=LISTEN_ADDR=127.0.0.1:8080
+ExecStart=/usr/local/bin/gitlabanak
+Restart=on-failure
+RestartSec=2
+# SIGTERM lets running requests finish for GITLAB_SHUTDOWN_TIMEOUT (30s by default); wait a little longer
+TimeoutStopSec=40
+StateDirectory=gitlabanak
+StateDirectoryMode=0750
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target
