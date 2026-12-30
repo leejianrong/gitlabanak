@@ -68,6 +68,16 @@ docker run --rm -i -e GITLAB_DATA_DIR=/data -v gitlabanak_newdata:/data ghcr.io/
 
 (`0.5.0` predates these commands; use an image that has them.) A backup that has never been restored is not a backup: restore it once into a scratch volume and start the service on it. Keep the archive off the machine, and treat it like the database: it holds password hashes and token hashes.
 
+## Without containers: systemd
+
+`examples/deploy/gitlabanak.service` runs the binary as its own user with the usual hardening (no new privileges, read-only system, private `/tmp`, a syscall allow list, only IP and Unix sockets). The state lives in `/var/lib/gitlabanak`, the token in `/etc/gitlabanak/env`, which only root can read. The comments at the top of the file give the install steps. The unit passes `systemd-analyze verify` (`make unitcheck`), and the binary ran under the same restrictions in a transient unit; the full unit itself has not been started on a real host.
+
+Put the TLS proxy in front exactly as above, pointing at `127.0.0.1:8080`. `systemctl stop` sends SIGTERM and waits up to 40 seconds, longer than the 30-second shutdown grace.
+
 ## Upgrades
 
-Pin the image tag in `.env` (`GITLABANAK_IMAGE=ghcr.io/leejianrong/gitlabanak:0.5.0`), take a backup, change the tag, `docker compose up -d`. Release notes are the only place format changes will be announced, so read them first.
+Take a backup first (`gitlabanak backup`, above), then replace the image tag or the binary and restart. Migrations run at start, each in one transaction, so a failed upgrade leaves the database as it was; the service refuses to start rather than guess.
+
+**There is no downgrade.** Migrations only go forward, and an older build refuses a database from a newer one. To go back, stop the service, restore the backup taken before the upgrade into an empty directory, and start the old version on it. Anything written after the backup is lost, so on a busy server upgrade in a quiet moment.
+
+For containers, pin the image tag in `.env` (`GITLABANAK_IMAGE=ghcr.io/leejianrong/gitlabanak:0.5.0`), change the tag and run `docker compose up -d`. Release notes are the only place format changes will be announced, so read them first.

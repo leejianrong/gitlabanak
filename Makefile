@@ -4,7 +4,7 @@ BIN := bin
 IMAGE ?= gitlabanak:dev
 GOPKGDIRS = $(shell go list -f '{{.Dir}}' ./...)
 
-.PHONY: help fmtcheck vet lint tidycheck test build smoke demo image imagecheck runnercheck conformance consumer xbuild vulncheck check ci hooks
+.PHONY: help unitcheck fmtcheck vet lint tidycheck test build smoke demo image imagecheck runnercheck conformance consumer xbuild vulncheck check ci hooks
 
 help: ## list targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -59,7 +59,13 @@ xbuild: ## cross-compile linux amd64 and arm64
 vulncheck: ## govulncheck (fails only on vulnerabilities our code can reach)
 	go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
-check: fmtcheck vet lint tidycheck ## fast static gates
+unitcheck: ## systemd-analyze verify on the example unit (skipped where systemd is missing)
+	@command -v systemd-analyze >/dev/null || { echo "unitcheck: systemd-analyze not found, skipped"; exit 0; }; \
+	mkdir -p bin; \
+	sed 's|/usr/local/bin/gitlabanak|/usr/bin/true|; s|^User=.*|User=root|; s|^Group=.*|Group=root|' examples/deploy/gitlabanak.service >bin/unitcheck.service; \
+	out=$$(systemd-analyze verify bin/unitcheck.service 2>&1 | grep unitcheck.service); [ -z "$$out" ] || { echo "$$out"; exit 1; } # verify exits 0 on a parse error, and warns about the host's own units
+
+check: fmtcheck vet lint tidycheck unitcheck ## fast static gates
 
 ci: check test xbuild ## everything CI runs
 
