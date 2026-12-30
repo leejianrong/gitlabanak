@@ -10,7 +10,7 @@ import (
 )
 
 // browser sends one request the way a browser with a session would: a cookie, and no token.
-func browser(t *testing.T, method, url, cookie, csrf, body string) (*http.Response, string) {
+func browser(t *testing.T, method, url, cookie, csrf, body string) (browserReply, string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
 	if err != nil {
@@ -28,7 +28,13 @@ func browser(t *testing.T, method, url, cookie, csrf, body string) (*http.Respon
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
-	return resp, string(b)
+	return browserReply{resp.StatusCode, resp.Cookies()}, string(b)
+}
+
+// browserReply is what the tests need of a response, so no body is left open.
+type browserReply struct {
+	StatusCode int
+	cookies    []*http.Cookie
 }
 
 func TestBrowserSessionLoginCSRFAndLogout(t *testing.T) {
@@ -38,12 +44,12 @@ func TestBrowserSessionLoginCSRFAndLogout(t *testing.T) {
 	if code, _ := do(t, "POST", srv.URL+"/api/v4/projects/100/members", auth, fmt.Sprintf(`{"user_id":%d,"access_level":20}`, id)); code != 201 {
 		t.Fatalf("add ana as reporter: %d", code)
 	}
-	login := func(pw string) (*http.Response, string) {
+	login := func(pw string) (browserReply, string) {
 		return browser(t, "POST", srv.URL+"/api/v4/session", "", "", fmt.Sprintf(`{"username":"ana","password":%q}`, pw))
 	}
 
-	if resp, _ := login("wrong"); resp.StatusCode != 401 || len(resp.Cookies()) != 0 {
-		t.Fatalf("wrong password: %d, %d cookies", resp.StatusCode, len(resp.Cookies()))
+	if resp, _ := login("wrong"); resp.StatusCode != 401 || len(resp.cookies) != 0 {
+		t.Fatalf("wrong password: %d, %d cookies", resp.StatusCode, len(resp.cookies))
 	}
 	resp, body := login("a long passphrase")
 	if resp.StatusCode != 201 {
@@ -56,7 +62,7 @@ func TestBrowserSessionLoginCSRFAndLogout(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &out); err != nil || out.CSRF == "" || out.User.Username != "ana" {
 		t.Fatalf("login body: %s", body)
 	}
-	c := resp.Cookies()[0]
+	c := resp.cookies[0]
 	if c.Name != sessionCookie || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge <= 0 {
 		t.Fatalf("cookie: %+v", c)
 	}
