@@ -13,6 +13,10 @@ export type Route =
   | { name: "newmr"; id: number }
   | { name: "tokens" }
   | { name: "admin"; page: "users" | "runners" | "audit"; n: number }
+  | { name: "newproject"; namespace: number }
+  | { name: "groups" }
+  | { name: "group"; id: number }
+  | { name: "members"; id: number }
   | { name: "notfound" };
 
 /** Maps a path and query to a screen. A ref or path rides in the query because refs contain slashes. */
@@ -20,6 +24,12 @@ export function match(path: string, search = ""): Route {
   const p = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (p === "/") return { name: "home" };
   if (p === "/tokens") return { name: "tokens" };
+  if (p === "/projects/new") return { name: "newproject", namespace: Number(new URLSearchParams(search).get("namespace")) || 0 };
+  if (p === "/groups") return { name: "groups" };
+  const gr = /^\/groups\/(\d+)$/.exec(p);
+  if (gr) return { name: "group", id: Number(gr[1]) };
+  const pm = /^\/projects\/(\d+)\/members$/.exec(p);
+  if (pm) return { name: "members", id: Number(pm[1]) };
   const a = /^\/admin\/(users|runners|audit)$/.exec(p);
   if (a) return { name: "admin", page: a[1] as "users" | "runners" | "audit", n: Math.max(1, Number(new URLSearchParams(search).get("page")) || 1) };
   const r = /^\/projects\/(\d+)\/merge_requests(?:\/(new|\d+))?$/.exec(p);
@@ -79,6 +89,10 @@ const titles: Record<Route["name"], string> = {
   mr: "Merge request",
   newmr: "New merge request",
   tokens: "Access tokens",
+  newproject: "New project",
+  groups: "Groups",
+  group: "Group",
+  members: "Project members",
   admin: "Administration",
   notfound: "Not found",
 };

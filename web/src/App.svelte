@@ -6,11 +6,15 @@
   import CommitPage from "./CommitPage.svelte";
   import Commits from "./Commits.svelte";
   import FileView from "./FileView.svelte";
+  import GroupPage from "./GroupPage.svelte";
+  import Groups from "./Groups.svelte";
   import JobPage from "./JobPage.svelte";
   import PipelinePage from "./PipelinePage.svelte";
   import Pipelines from "./Pipelines.svelte";
   import MergeRequestPage from "./MergeRequestPage.svelte";
   import MergeRequests from "./MergeRequests.svelte";
+  import NewProject from "./NewProject.svelte";
+  import ProjectMembers from "./ProjectMembers.svelte";
   import NewMergeRequest from "./NewMergeRequest.svelte";
   import ProjectPage from "./ProjectPage.svelte";
   import Projects from "./Projects.svelte";
@@ -37,6 +41,7 @@
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <a href="/" class="brand">GitLabAnak</a>
+    <a href="/groups">Groups</a>
     <a href="/tokens">Tokens</a>
     {#if session.user.is_admin}<a href="/admin/users">Admin</a>{/if}
     <span class="grow"></span>
@@ -68,6 +73,14 @@
       <MergeRequestPage id={route.id} iid={route.iid} />
     {:else if route.name === "newmr"}
       <NewMergeRequest id={route.id} />
+    {:else if route.name === "newproject"}
+      <NewProject namespace={route.namespace} />
+    {:else if route.name === "groups"}
+      <Groups />
+    {:else if route.name === "group"}
+      <GroupPage id={route.id} />
+    {:else if route.name === "members"}
+      <ProjectMembers id={route.id} />
     {:else if route.name === "tokens"}
       <Tokens />
     {:else if route.name === "admin" && session.user.is_admin}

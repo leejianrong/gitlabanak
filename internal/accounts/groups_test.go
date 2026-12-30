@@ -86,3 +86,36 @@ func TestGroupsMembersAndRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A group path and a username are one namespace: roles are inherited by path prefix, so a group
+// named like a user would hand its members that user's projects.
+func TestGroupsAndUsersShareANamespace(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t)
+	_ = s.EnsureRoot(ctx)
+	ana, _ := s.Create(ctx, NewUser{Username: "ana"})
+	if _, err := s.CreateGroup(ctx, "", "Ana", ana.ID); !errors.Is(err, ErrExists) {
+		t.Errorf("group named like a user: %v", err)
+	}
+	if _, err := s.CreateGroup(ctx, "", "ana/team", ana.ID); !errors.Is(err, ErrExists) {
+		t.Errorf("subgroup under a user: %v", err)
+	}
+	if _, err := s.CreateGroup(ctx, "", "acme/web", ana.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, NewUser{Username: "ACME"}); !errors.Is(err, ErrExists) {
+		t.Errorf("user named like a group: %v", err)
+	}
+}
+
+func TestUnderscoreInAUsernameIsNotAWildcard(t *testing.T) {
+	s := newStore(t)
+	_ = s.EnsureRoot(t.Context())
+	root, _ := s.ByUsername(t.Context(), "root")
+	if _, err := s.CreateGroup(t.Context(), "", "axb/team", root.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(t.Context(), NewUser{Username: "a_b"}); err != nil {
+		t.Errorf("a_b is not axb: %v", err)
+	}
+}
