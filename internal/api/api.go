@@ -196,6 +196,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	mux.HandleFunc("DELETE /api/v4/projects/{id}/repository/tags/{name...}", s.deleteTag)
 	mux.HandleFunc("GET /api/v4/projects/{id}/repository/commits", s.listCommits)
 	mux.HandleFunc("GET /api/v4/projects/{id}/repository/commits/{sha}", s.getCommit)
+	mux.HandleFunc("GET /api/v4/projects/{id}/repository/commits/{sha}/diff", s.commitDiff)
 	mux.HandleFunc("GET /api/v4/projects/{id}/repository/tree", s.getTree)
 	mux.HandleFunc("POST /api/v4/ci/lint", s.lintInstance)
 	mux.HandleFunc("POST /api/v4/projects/{id}/ci/lint", s.lintProject)

@@ -79,6 +79,70 @@ func (s *Store) CommitByID(sha string) (CommitDetail, error) {
 	return detail(c), nil
 }
 
+// FileDiff is one file's change in a commit. Diff is the unified diff from the first hunk on,
+// empty for a binary file.
+type FileDiff struct {
+	OldPath, NewPath     string
+	New, Deleted, Binary bool
+	Diff                 string
+}
+
+// Diff lists the files a commit changed against its first parent (against nothing for a root commit).
+func (s *Store) Diff(sha string) ([]FileDiff, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.commitAt(sha)
+	if err != nil {
+		return nil, err
+	}
+	to, err := c.Tree()
+	if err != nil {
+		return nil, err
+	}
+	var from *object.Tree
+	if c.NumParents() > 0 {
+		p, err := c.Parent(0)
+		if err != nil {
+			return nil, err
+		}
+		if from, err = p.Tree(); err != nil {
+			return nil, err
+		}
+	}
+	changes, err := object.DiffTree(from, to)
+	if err != nil {
+		return nil, err
+	}
+	patch, err := changes.Patch()
+	if err != nil {
+		return nil, err
+	}
+	// Patch.String() is every file's diff in order, each starting "diff --git"; split it per file.
+	parts := strings.Split(patch.String(), "diff --git ")[1:]
+	var out []FileDiff
+	for i, fp := range patch.FilePatches() {
+		d := FileDiff{Binary: fp.IsBinary()}
+		from, to := fp.Files()
+		if from != nil {
+			d.OldPath = from.Path()
+		} else {
+			d.New = true
+		}
+		if to != nil {
+			d.NewPath = to.Path()
+		} else {
+			d.Deleted = true
+		}
+		if i < len(parts) {
+			if _, text, ok := strings.Cut(parts[i], "\n@@"); ok {
+				d.Diff = "@@" + text
+			}
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
 // Tree lists the directory dir (empty for the root) at ref. Directories come first, then
 // files, each by name. With recursive it descends into every directory.
 func (s *Store) Tree(ref, dir string, recursive bool) ([]TreeItem, error) {

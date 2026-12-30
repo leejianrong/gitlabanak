@@ -23,6 +23,14 @@ test("a write carries the CSRF token and a read does not", async () => {
   expect(calls[1][1].body).toBe('{"path":"acme"}');
 });
 
+test("page reads X-Next-Page, and is null on the last page", async () => {
+  const f = (next: string) =>
+    vi.fn(async () => new Response("[1,2]", { status: 200, headers: { "X-Next-Page": next } })) as unknown as typeof fetch;
+  const mk = (fn: typeof fetch) => createClient({ fetch: fn, csrf: () => "", onUnauthorized: () => {} });
+  expect(await mk(f("3")).page("/x")).toEqual({ items: [1, 2], next: 3 });
+  expect(await mk(f("")).page("/x")).toEqual({ items: [1, 2], next: null });
+});
+
 test("a 401 signs the page out, except from the sign-in call", async () => {
   const out = vi.fn();
   const c = createClient({ fetch: reply(401, { message: "401 Unauthorized" }), csrf: () => "", onUnauthorized: out });

@@ -22,8 +22,15 @@ export function errorMessage(body: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
+export interface Page<T> {
+  items: T[];
+  /** the next page number from X-Next-Page, or null on the last page */
+  next: number | null;
+}
+
 export interface Client {
   get<T>(path: string): Promise<T>;
+  page<T>(path: string): Promise<Page<T>>;
   send<T>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T>;
 }
 
@@ -38,6 +45,9 @@ export interface Options {
 export function createClient(opts: Options): Client {
   const doFetch = opts.fetch ?? fetch;
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return (await call<T>(method, path, body)).json;
+  }
+  async function call<T>(method: string, path: string, body?: unknown): Promise<{ json: T; resp: Response }> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (method !== "GET") headers["X-CSRF-Token"] = opts.csrf();
@@ -53,7 +63,14 @@ export function createClient(opts: Options): Client {
       if (resp.status === 401 && path !== "/session") opts.onUnauthorized();
       throw new ApiError(resp.status, errorMessage(json, resp.status));
     }
-    return json as T;
+    return { json: json as T, resp };
   }
-  return { get: (path) => request("GET", path), send: (method, path, body) => request(method, path, body) };
+  return {
+    get: (path) => request("GET", path),
+    page: async <T>(path: string) => {
+      const { json, resp } = await call<T[]>("GET", path);
+      const next = Number(resp.headers.get("X-Next-Page"));
+      return { items: json, next: next > 0 ? next : null };
+    }, send: (method, path, body) => request(method, path, body),
+  };
 }
