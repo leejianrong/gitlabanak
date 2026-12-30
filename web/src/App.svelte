@@ -17,13 +17,16 @@
   import RepoTree from "./RepoTree.svelte";
   import SignIn from "./SignIn.svelte";
   import Tokens from "./Tokens.svelte";
-  import { match } from "./routes";
+  import { match, pageTitle } from "./routes";
   import { router } from "./router.svelte";
   import { session } from "./session.svelte";
 
   const route = $derived(match(router.path, router.search));
 
   onMount(() => session.load());
+  $effect(() => {
+    document.title = session.user ? pageTitle(route) : "Sign in · GitLabAnak";
+  });
 </script>
 
 {#if !session.ready}
@@ -31,6 +34,7 @@
 {:else if !session.user}
   <SignIn />
 {:else}
+  <a class="skip" href="#main">Skip to content</a>
   <header>
     <a href="/" class="brand">GitLabAnak</a>
     <a href="/tokens">Tokens</a>
@@ -39,7 +43,7 @@
     <span>{session.user.username}</span>
     <button onclick={() => session.logout()}>Sign out</button>
   </header>
-  <main>
+  <main id="main" tabindex="-1">
     {#if route.name === "home"}
       <Projects />
     {:else if route.name === "project"}
@@ -102,6 +106,24 @@
   }
   main {
     padding: 1rem;
+  }
+  :global(:focus-visible) {
+    outline: 2px solid #0969da;
+    outline-offset: 2px;
+  }
+  main:focus {
+    outline: none;
+  }
+  .skip {
+    position: absolute;
+    left: -999px;
+  }
+  .skip:focus {
+    left: 0.5rem;
+    top: 0.5rem;
+    background: #fff;
+    padding: 0.25rem 0.5rem;
+    z-index: 1;
   }
   :global(.muted) {
     color: #59636e;

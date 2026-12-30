@@ -6,6 +6,7 @@ A small GitLab API stand-in backed by real git repositories. Point an applicatio
 
 ## What works today
 
+- A web UI at `/` in service mode (`GITLAB_MODE=service`): sign in, browse projects, files, commits, pipelines with a live trace and merge requests, manage your tokens; administrators get users, runner tokens and the audit log. Part of the binary built with `make build-ui` and of the published image. See `docs/deploy.md`.
 - `GET /health` (the process is up) and `GET /ready` (the database answers; 503 if not). Neither needs a token. `GET /metrics` is Prometheus text (requests and seconds by route and status, jobs by state, 429 count); it needs the token, and in service mode an admin's.
 - Projects: `GET /api/v4/projects` and `GET /api/v4/projects/:id`, where `:id` is the number or the url-encoded path. Users: `GET /api/v4/user` and `GET /api/v4/users` (one fixed admin user).
 - Repository files on any branch: read, create, update and delete, through `python-gitlab` or plain HTTP.
@@ -92,7 +93,7 @@ In the container (non-root, so a new volume at `/data` is writable), keep data a
 
 ## Develop
 
-`make` lists the targets. `make web` builds the UI (needs Node) and `make build-ui` embeds it in the binary; the plain `go build` has no UI (ADR-0008). `make ci` runs what CI runs: format, vet, lint, tidy check, tests with the race detector, and cross-compiles. Requires Go 1.26.12 or newer. See [`CLAUDE.md`](CLAUDE.md) for conventions and [`docs/adr/`](docs/adr/) for the decisions behind the design.
+`make` lists the targets. `make web` builds the UI (needs Node; it also checks the page against the Content-Security-Policy and the size budget) and `make build-ui` embeds it in the binary; the plain `go build` has no UI (ADR-0008). `make ci` runs what CI runs: format, vet, lint, tidy check, tests with the race detector, and cross-compiles. Requires Go 1.26.12 or newer. See [`CLAUDE.md`](CLAUDE.md) for conventions and [`docs/adr/`](docs/adr/) for the decisions behind the design.
 
 The 10 error responses and the pipeline job order were checked against a real GitLab (version 19.7.0-pre, since no 19.2.9-ee server was available), and the conformance suite in `conformance/` (`make conformance`) runs `python-gitlab` against the server (ADR-0003). Lint and pipeline messages are still unverified, and one difference is listed in [`KNOWN_DIFFERENCES.md`](conformance/KNOWN_DIFFERENCES.md).
 

@@ -1,3 +1,5 @@
+import { ownDestination } from "./routes";
+
 /** A path-based router with no library: the current path and query, and navigation that keeps history. */
 class Router {
   path = $state(location.pathname);
@@ -9,10 +11,10 @@ class Router {
     addEventListener("click", (e) => {
       const a = (e.target as Element | null)?.closest("a");
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return;
-      const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin) return;
+      const to = ownDestination(a.href, location.href);
+      if (to === null) return;
       e.preventDefault();
-      this.go(url.pathname + url.search);
+      this.go(to);
     });
   }
 

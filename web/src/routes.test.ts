@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blobLink, commitLink, commitsLink, jobLink, match, mrLink, mrsLink, newMrLink, pipelineLink, pipelinesLink, treeLink } from "./routes";
+import { ownDestination, pageTitle, blobLink, commitLink, commitsLink, jobLink, match, mrLink, mrsLink, newMrLink, pipelineLink, pipelinesLink, treeLink } from "./routes";
 
 test("match maps paths to screens", () => {
   expect(match("/")).toEqual({ name: "home" });
@@ -46,4 +46,17 @@ test("token and admin routes", () => {
   expect(match("/admin/audit", "?page=3")).toEqual({ name: "admin", page: "audit", n: 3 });
   expect(match("/admin/users")).toEqual({ name: "admin", page: "users", n: 1 });
   expect(match("/admin/other")).toEqual({ name: "notfound" });
+});
+
+test("every screen has a title", () => {
+  expect(pageTitle(match("/"))).toBe("Projects · GitLabAnak");
+  expect(pageTitle(match("/nowhere"))).toBe("Not found · GitLabAnak");
+});
+
+test("ownDestination leaves fragments, files and other sites to the browser", () => {
+  const here = "https://git.example.com/projects/7?x=1";
+  expect(ownDestination("/projects/8?ref=main", here)).toBe("/projects/8?ref=main");
+  expect(ownDestination("#main", here)).toBeNull();
+  expect(ownDestination("https://elsewhere.example/", here)).toBeNull();
+  expect(ownDestination("/api/v4/projects/7/repository/files/a/raw?ref=main", here)).toBeNull();
 });

@@ -2,7 +2,7 @@
 
 > **Read this first.** Run it with `GITLAB_MODE=service` (the compose file does). The default mode is a test double with one shared token that accepts any runner token, and is not safe to expose. Service mode has users, personal access tokens, groups and roles on every route and on git, runner registration tokens, job tokens limited to one project, rate limits and an audit log (`docs/PLAN-SERVICE.md`, S1).
 >
-> Not yet verified: this guide has not been run end to end (it was written on a machine without Docker), and service mode has been tested over HTTP in the Go tests but not with a real `git` client or `gitlab-runner`. There is no web UI yet. The pinned image `0.5.0` predates service mode, so set `GITLABANAK_IMAGE` to an image built from `main` (or the next release, once one is cut). Treat it as a pre-release.
+> Not yet verified: this guide has not been run end to end (it was written on a machine without Docker), and service mode has been tested over HTTP in the Go tests but not with a real `git` client or `gitlab-runner`. The web UI has been driven in headless Chromium against the Go binary, not on a real host behind a proxy. The pinned image `0.5.0` predates service mode, so set `GITLABANAK_IMAGE` to an image built from `main` (or the next release, once one is cut). Treat it as a pre-release.
 
 GitLabAnak speaks plain HTTP and leaves TLS to a reverse proxy. That keeps the binary small and lets the proxy renew certificates.
 
@@ -46,6 +46,17 @@ curl -H "$H" -X POST https://git.example.com/api/v4/groups/1/runners/reset_regis
 ```
 
 Give `gitlab-runner register` that registration token; it receives a token of its own. Roles are 10 guest, 20 reporter, 30 developer, 40 maintainer, 50 owner; a group's members have that role on every project whose path starts with the group's path. Browsers sign in with `POST /api/v4/session` (`{"username","password"}`), which sets an HttpOnly, SameSite=Lax cookie (Secure when `GITLAB_EXTERNAL_URL` is https) valid for 24 hours and returns a `csrf_token` that the page sends back as `X-CSRF-Token` on every write. The cookie works for `/api/v4` calls only, not for git or as an API token; `DELETE /api/v4/session` ends it. Logins are limited to 10 a minute per address and each success is in the audit log. Admins read the audit log at `/api/v4/audit_events`. Create a second admin first (`"admin": true`) and revoke the bootstrap token with `DELETE /api/v4/personal_access_tokens/<id>` when you no longer need it. The audit log, users, tokens and groups live in `gitlabanak.db` under `GITLAB_DATA_DIR`.
+
+## The web UI
+
+In service mode the same address serves a web UI at `/`: sign in with a username and password, browse projects, files, commits, pipelines (with a live trace), merge requests, and your access tokens; administrators also get users, runner registration tokens and the audit log under `/admin`. It is a single-page app embedded in the binary, so there is nothing else to deploy. The published image includes it; a plain `go build` does not (`make build-ui`, or `go build -tags ui`, does; ADR-0008).
+
+- It calls the same `/api/v4` API as every other client, and what a user may see or do is decided by the server, never by the page. The page hides buttons a role cannot use (retry, cancel and merge need developer, admin screens need an administrator), but a request made another way gets the same 403.
+- The sign-in cookie is HttpOnly and SameSite=Lax, and every write carries a CSRF token. The page is served with `Content-Security-Policy: default-src 'self'`, so it loads nothing from other sites and has no inline script or style; `tools/webcsp.sh` fails the build if that stops being true.
+- A new token or registration token is shown once, in the page, and is not stored there. Reload and it is gone.
+- File contents, traces, titles and descriptions are rendered as text, never as HTML.
+- Not there yet: creating projects and groups, members and roles, editing files, comments and review on merge requests, a diff for a merge request as a whole (open its commits), search. Use the API for those.
+- Keyboard: Tab reaches everything, the first stop is a "Skip to content" link, and every control has a visible focus ring.
 
 ## The one setting that matters
 
