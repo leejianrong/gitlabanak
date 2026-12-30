@@ -100,19 +100,13 @@ echo "failing pipeline failed and skipped the later stage"
 # A restart keeps pipelines, traces and artifacts (the container has a data volume).
 good_id=$(api "pipelines?ref=good" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
 compile_id=$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="compile"][0])')
-docker logs "$sid" 2>&1 | grep -E '"level":"(ERROR|WARN)"' | head -5 || true # state that failed to save is only logged
 docker stop "$sid" >/dev/null
-start() { docker run -d --rm --network host -e GITLAB_DATA_DIR=/data -v "runnercheck-data-$port:/data" -e GITLAB_PRIVATE_TOKEN=runnercheck-token -e LISTEN_ADDR="127.0.0.1:$port" "$image"; }
 sid=$(start)
 until curl -sf "127.0.0.1:$port/health" >/dev/null; do sleep 0.1; done
+[ "$mode" != service ] || docker logs "$sid" 2>&1 | grep -q '"msg":"service mode"' || { echo "the restarted server is not in service mode"; exit 1; }
 raw=$(api "pipelines/$pid/jobs")
 after=$(echo "$raw" | python3 -c 'import json,sys; print(",".join(sorted(j["name"]+"="+j["status"] for j in json.load(sys.stdin))))' 2>/dev/null || echo "$raw")
-[ "$after" = "$states" ] || {
-	echo "pipeline lost its jobs across a restart: before [$states] after [$after]"
-	api "pipelines" | head -c 600; echo
-	docker logs "$sid" 2>&1 | head -8
-	exit 1
-}
+[ "$after" = "$states" ] || { echo "pipeline lost its jobs across a restart: before [$states] after [$after]"; exit 1; }
 [ "$(api "jobs/$(api "pipelines/$good_id/jobs" | python3 -c 'import json,sys; print([j["id"] for j in json.load(sys.stdin) if j["name"]=="unit"][0])')/trace")" = "$trace" ] || { echo "trace changed across a restart"; exit 1; }
 [ "$(api "jobs/$compile_id/artifacts" | head -c 2)" = "PK" ] || { echo "artifact lost across a restart"; exit 1; }
 echo "pipelines, traces and artifacts survived a restart"
