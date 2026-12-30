@@ -62,6 +62,16 @@ func TestRunnersAreGivenTheExternalURLToCloneFrom(t *testing.T) {
 	}
 }
 
+func TestProjectsCarryCloneAndWebURLs(t *testing.T) {
+	srv, _ := externalServer(t, "https://git.example.com")
+	got := pageOf(t, srv.URL+"/api/v4/projects/100")
+	for _, want := range []string{`"http_url_to_repo":"https://git.example.com/group/project.git"`, `"web_url":"https://git.example.com/group/project"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("project lacks %s: %s", want, got)
+		}
+	}
+}
+
 func TestWithoutAnExternalURLTheHostHeaderIsUsed(t *testing.T) {
 	srv, _ := externalServer(t, "")
 	got := pageOf(t, srv.URL+"/api/v4/users")

@@ -289,18 +289,19 @@ func (s *Server) lookup(idOrPath string) *Project {
 	return nil
 }
 
-func projectJSON(p *Project) map[string]any {
+func projectJSON(r *http.Request, p *Project) map[string]any {
 	ns, name := path.Split(p.Path)
 	ns = strings.TrimSuffix(ns, "/")
 	return map[string]any{
 		"id": p.ID, "name": name, "path": name, "path_with_namespace": p.Path, "name_with_namespace": strings.ReplaceAll(p.Path, "/", " / "),
-		"default_branch": p.DefaultBranch, "namespace": map[string]any{"name": ns, "path": ns, "full_path": ns},
+		"default_branch": p.DefaultBranch, "http_url_to_repo": baseURL(r) + "/" + p.Path + ".git", "web_url": baseURL(r) + "/" + p.Path,
+		"namespace": map[string]any{"name": ns, "path": ns, "full_path": ns},
 	}
 }
 
 func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	if p := s.project(w, r); p != nil {
-		writeJSON(w, http.StatusOK, projectJSON(p))
+		writeJSON(w, http.StatusOK, projectJSON(r, p))
 	}
 }
 
@@ -324,7 +325,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	from, to := paginate(w, r, len(match))
 	out := make([]map[string]any, 0, to-from)
 	for _, p := range match[from:to] {
-		out = append(out, projectJSON(p))
+		out = append(out, projectJSON(r, p))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
