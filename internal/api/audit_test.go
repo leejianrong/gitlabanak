@@ -13,8 +13,8 @@ func TestEachWriteRouteAddsOneAuditEntry(t *testing.T) {
 	s, h, users := serviceBuild(t)
 	for _, p := range s.patterns {
 		method, path, ok := strings.Cut(p, " ")
-		if !ok || method == "GET" || strings.HasPrefix(path, "/api/v4/jobs/") || strings.HasSuffix(path, "/ci/lint") {
-			continue // reads, the catch-all, runner job traffic and lint checks are not audited
+		if !ok || method == "GET" || strings.HasPrefix(path, "/api/v4/jobs/") || strings.HasSuffix(path, "/ci/lint") || p == "POST /api/v4/session" {
+			continue // reads, the catch-all, runner job traffic, lint checks and login (audited on success; see sessions_test.go) are not walked
 		}
 		before, _ := users.AuditCount(t.Context())
 		probe := wildcard.ReplaceAllString(strings.Replace(path, "projects/{id}", "projects/100", 1), "1")

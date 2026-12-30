@@ -79,6 +79,7 @@ type Server struct {
 	external *url.URL // parsed Config.ExternalURL, or nil
 	patterns []string // every route registered, for the route-walking test
 	metrics  metrics
+	logins   *limiter     // service mode: login attempts by client address
 	limited  atomic.Int64 // requests answered 429
 }
 
@@ -148,6 +149,12 @@ func build(cfg Config) (*Server, http.Handler, error) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /metrics", s.scrape)
+	if s.cfg.Users != nil {
+		s.logins = &limiter{perMinute: loginsPerMin, now: s.now}
+		mux.HandleFunc("POST /api/v4/session", s.login)
+		mux.HandleFunc("GET /api/v4/session", s.currentSession)
+		mux.HandleFunc("DELETE /api/v4/session", s.logout)
+	}
 	mux.HandleFunc("GET /api/v4/user", s.currentUser)
 	mux.HandleFunc("GET /api/v4/users", s.listUsers)
 	mux.HandleFunc("POST /api/v4/users", s.createUser)
@@ -324,7 +331,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isProbe(r.URL.Path) && !isRunnerRoute(r.URL.Path) && !s.isUI(r) {
+		if !isProbe(r.URL.Path) && !isRunnerRoute(r.URL.Path) && !s.isUI(r) && !s.isLogin(r) {
 			var ok bool
 			if r, ok = s.authenticate(r); !ok {
 				w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`) // git only sends credentials after a challenge
@@ -360,6 +367,11 @@ func (s *Server) authenticate(r *http.Request) (*http.Request, bool) {
 		if job := s.runningJob(pass); job != nil && strings.Contains(r.URL.Path, ".git/") {
 			// a runner cloning with gitlab-ci-token:<job token>; in service mode only its own project
 			return r.WithContext(context.WithValue(r.Context(), jobProjectKey{}, job)), true
+		}
+	}
+	if s.cfg.Users != nil && got == "" {
+		if p, ok := s.sessionAuth(r); ok {
+			return r.WithContext(context.WithValue(r.Context(), principalKey{}, p)), true
 		}
 	}
 	if s.cfg.Users == nil {

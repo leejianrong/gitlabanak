@@ -80,7 +80,7 @@ func TestRoutesThatAnswerWithoutAValidToken(t *testing.T) {
 
 // What a signed-in user with no role anywhere may do in service mode. Everything else must refuse.
 var openToAnyUser = []string{
-	"GET /health", "GET /ready", "GET /api/v4/user", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
+	"GET /health", "GET /ready", "GET /api/v4/user", "DELETE /api/v4/session", "GET /api/v4/session", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
 	"GET /api/v4/personal_access_tokens", "POST /api/v4/groups", "POST /api/v4/users/1/personal_access_tokens",
 	"POST /api/v4/ci/lint", "DELETE /api/v4/personal_access_tokens/1",
 }
