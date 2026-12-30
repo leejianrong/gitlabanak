@@ -66,7 +66,7 @@ func backup(dataDir string, out io.Writer) (err error) {
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || !(info.Mode().IsRegular() || info.IsDir()) {
+		if err != nil || (!info.Mode().IsRegular() && !info.IsDir()) {
 			return err // symlinks and devices are not part of a data directory
 		}
 		return add(filepath.ToSlash(rel), p, info)
