@@ -4,6 +4,18 @@ export interface Project {
   path_with_namespace: string;
   default_branch: string;
   http_url_to_repo: string;
+  permissions?: { project_access?: { access_level: number } };
+}
+
+export interface Job {
+  id: number;
+  name: string;
+  stage: string;
+  status: string;
+  allow_failure: boolean;
+  duration: number | null;
+  artifacts_file: { filename: string; size: number } | null;
+  pipeline: { id: number; ref: string; sha: string; status: string };
 }
 
 export interface Pipeline {

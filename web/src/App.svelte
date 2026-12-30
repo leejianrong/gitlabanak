@@ -3,6 +3,9 @@
   import CommitPage from "./CommitPage.svelte";
   import Commits from "./Commits.svelte";
   import FileView from "./FileView.svelte";
+  import JobPage from "./JobPage.svelte";
+  import PipelinePage from "./PipelinePage.svelte";
+  import Pipelines from "./Pipelines.svelte";
   import ProjectPage from "./ProjectPage.svelte";
   import Projects from "./Projects.svelte";
   import RepoTree from "./RepoTree.svelte";
@@ -40,6 +43,12 @@
       <Commits id={route.id} ref={route.ref} page={route.page} />
     {:else if route.name === "commit"}
       <CommitPage id={route.id} sha={route.sha} />
+    {:else if route.name === "pipelines"}
+      <Pipelines id={route.id} page={route.page} />
+    {:else if route.name === "pipeline"}
+      <PipelinePage id={route.id} pid={route.pid} />
+    {:else if route.name === "job"}
+      <JobPage id={route.id} jid={route.jid} />
     {:else}
       <h1>Not found</h1>
       <p><a href="/">Back to projects</a></p>

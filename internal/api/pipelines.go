@@ -199,8 +199,13 @@ func jobJSON(r *http.Request, p *Project, pl *Pipeline, j *PipelineJob) map[stri
 	if needs == nil {
 		needs = []string{}
 	}
+	var artifactsFile any
+	if j.Artifact != nil {
+		artifactsFile = map[string]any{"filename": j.Artifact.Filename, "size": len(j.Artifact.Data)}
+	}
 	return map[string]any{
-		"id": j.ID, "status": j.Status, "stage": j.Stage, "name": j.Name, "ref": pl.Ref, "tag": pl.Tag,
+		"artifacts_file": artifactsFile,
+		"id":             j.ID, "status": j.Status, "stage": j.Stage, "name": j.Name, "ref": pl.Ref, "tag": pl.Tag,
 		"coverage": nil, "allow_failure": j.AllowFailure, "created_at": t, "started_at": stamp(j.StartedAt), "finished_at": stamp(j.FinishedAt),
 		"duration": duration(j), "queued_duration": nil, "user": nil,
 		"pipeline": map[string]any{"id": pl.ID, "project_id": pl.ProjectID, "ref": pl.Ref, "sha": pl.SHA, "status": pl.Status},

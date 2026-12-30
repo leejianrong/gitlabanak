@@ -30,6 +30,8 @@ export interface Page<T> {
 
 export interface Client {
   get<T>(path: string): Promise<T>;
+  /** a plain-text body, such as a job trace */
+  text(path: string): Promise<string>;
   page<T>(path: string): Promise<Page<T>>;
   send<T>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T>;
 }
@@ -67,6 +69,12 @@ export function createClient(opts: Options): Client {
   }
   return {
     get: (path) => request("GET", path),
+    text: async (path) => {
+      const resp = await doFetch("/api/v4" + path, { credentials: "same-origin" });
+      if (resp.status === 401) opts.onUnauthorized();
+      if (!resp.ok) throw new ApiError(resp.status, errorMessage(await resp.json().catch(() => null), resp.status));
+      return resp.text();
+    },
     page: async <T>(path: string) => {
       const { json, resp } = await call<T[]>("GET", path);
       const next = Number(resp.headers.get("X-Next-Page"));
