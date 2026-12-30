@@ -334,7 +334,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		if !isProbe(r.URL.Path) && !isRunnerRoute(r.URL.Path) && !s.isUI(r) && !s.isLogin(r) {
 			var ok bool
 			if r, ok = s.authenticate(r); !ok {
-				w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`) // git only sends credentials after a challenge
+				if strings.Contains(r.URL.Path, ".git/") { // git sends credentials only after a challenge; a browser would show a login dialog
+					w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`)
+				}
 				errs.Unauthorized.Write(w)
 				return
 			}
