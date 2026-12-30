@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"golang.org/x/crypto/ssh"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -120,9 +121,13 @@ func run() error {
 		}
 		cfg.State = state.Files(filepath.Join(dir, "state"))
 	}
-	handler, err := api.New(cfg)
+	apiServer, handler, err := api.NewServer(cfg)
 	if err != nil {
 		return err
+	}
+	sshAddr := os.Getenv("GITLAB_SSH_ADDR")
+	if sshAddr != "" && cfg.Users == nil {
+		return &configError{"GITLAB_SSH_ADDR needs GITLAB_MODE=service"}
 	}
 
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", env("LISTEN_ADDR", ":8080"))
@@ -140,7 +145,35 @@ func run() error {
 	if err != nil {
 		return &configError{"GITLAB_SHUTDOWN_TIMEOUT must be a duration such as 30s"}
 	}
+	if sshAddr != "" {
+		sshDone, err := startSSH(stop, apiServer, sshAddr, filepath.Join(dir, "ssh_host_ed25519_key"), grace)
+		if err != nil {
+			return err
+		}
+		defer func() { <-sshDone }()
+	}
 	return serve(stop, srv, ln, grace)
+}
+
+// startSSH serves git over SSH until stop is done. The returned channel closes once it has drained.
+func startSSH(stop context.Context, s *api.Server, addr, keyPath string, grace time.Duration) (<-chan struct{}, error) {
+	key, err := loadHostKey(keyPath)
+	if err != nil {
+		return nil, err
+	}
+	ln, err := (&net.ListenConfig{}).Listen(stop, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("git over SSH", "addr", ln.Addr().String(), "host_key", ssh.FingerprintSHA256(key.PublicKey()))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := s.ServeSSH(stop, ln, key, grace); err != nil {
+			slog.Error("ssh server stopped", "err", err)
+		}
+	}()
+	return done, nil
 }
 
 // serve runs srv until stop is done, then stops accepting and gives running requests up to

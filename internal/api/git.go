@@ -2,6 +2,7 @@ package api
 
 import (
 	"compress/gzip"
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -60,15 +61,13 @@ func (s *Server) gitHTTP(w http.ResponseWriter, r *http.Request) bool {
 	}
 	w.Header().Set("Content-Type", "application/x-"+service+"-result")
 	ctx := r.Context()
-	if service == gitstore.ReceivePack {
-		rules, err := s.pushRules(r, p)
+	if who, ok := caller(r); ok && service == gitstore.ReceivePack && s.cfg.Users != nil {
+		rules, err := s.pushRules(ctx, who.user, p)
 		if err != nil {
 			errs.Internal(err.Error()).Write(w)
 			return true
 		}
-		if rules != nil {
-			ctx = gitstore.WithPushRules(ctx, rules)
-		}
+		ctx = gitstore.WithPushRules(ctx, rules)
 	}
 	if err := p.Store.Serve(ctx, service, body, w); err != nil {
 		slog.Error("git service failed", "service", service, "err", err)
@@ -93,22 +92,31 @@ func (s *Server) mayUseRepo(w http.ResponseWriter, r *http.Request, p *Project, 
 		}
 		return true
 	}
-	level, err := s.cfg.Users.Role(r.Context(), who.user, p.ID, p.Path)
+	if status, text := s.gitAccess(r.Context(), who.user, p, push); status != 0 {
+		http.Error(w, text, status)
+		return false
+	}
+	return true
+}
+
+// gitAccess is the rule for git over HTTP and SSH alike: cloning needs reporter, pushing developer,
+// and a project the user has no role on does not exist as far as git is told. It returns 0 when
+// the user may go ahead, otherwise an HTTP status and the text to show.
+func (s *Server) gitAccess(ctx context.Context, u accounts.User, p *Project, push bool) (int, string) {
+	level, err := s.cfg.Users.Role(ctx, u, p.ID, p.Path)
 	need := accounts.Reporter
 	if push {
 		need = accounts.Developer
 	}
 	switch {
 	case err != nil:
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		return http.StatusInternalServerError, "internal error"
 	case level == 0:
-		http.Error(w, "repository not found", http.StatusNotFound)
+		return http.StatusNotFound, "repository not found"
 	case level < need:
-		http.Error(w, "forbidden", http.StatusForbidden)
-	default:
-		return true
+		return http.StatusForbidden, "forbidden"
 	}
-	return false
+	return 0, ""
 }
 
 func (s *Server) projectByPath(path string) *Project {

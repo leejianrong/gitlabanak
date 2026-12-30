@@ -83,6 +83,9 @@ type Server struct {
 	limited  atomic.Int64 // requests answered 429
 }
 
+// NewServer is New that also returns the Server, for ServeSSH.
+func NewServer(cfg Config) (*Server, http.Handler, error) { return build(cfg) }
+
 // New returns the full handler. The token guards everything except /health.
 func New(cfg Config) (http.Handler, error) {
 	_, h, err := build(cfg)
