@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import FileView from "./FileView.svelte";
   import ProjectPage from "./ProjectPage.svelte";
   import Projects from "./Projects.svelte";
+  import RepoTree from "./RepoTree.svelte";
   import SignIn from "./SignIn.svelte";
   import { match } from "./routes";
   import { router } from "./router.svelte";
   import { session } from "./session.svelte";
 
-  const route = $derived(match(router.path));
+  const route = $derived(match(router.path, router.search));
 
   onMount(() => session.load());
 </script>
@@ -28,6 +30,10 @@
       <Projects />
     {:else if route.name === "project"}
       <ProjectPage id={route.id} />
+    {:else if route.name === "tree"}
+      <RepoTree id={route.id} ref={route.ref} path={route.path} />
+    {:else if route.name === "blob"}
+      <FileView id={route.id} ref={route.ref} path={route.path} />
     {:else}
       <h1>Not found</h1>
       <p><a href="/">Back to projects</a></p>

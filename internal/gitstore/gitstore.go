@@ -4,6 +4,7 @@ package gitstore
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -232,6 +233,25 @@ func (s *Store) branch(name string) (Branch, error) {
 		return Branch{}, err
 	}
 	return Branch{Name: name, CommitID: c.Hash.String(), Message: c.Message}, nil
+}
+
+// Branches lists every branch by name.
+func (s *Store) Branches() ([]Branch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	iter, err := s.repo.Branches()
+	if err != nil {
+		return nil, err
+	}
+	var out []Branch
+	_ = iter.ForEach(func(r *plumbing.Reference) error {
+		if b, err := s.branch(r.Name().Short()); err == nil {
+			out = append(out, b)
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b Branch) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
 }
 
 // createBranch points a new branch at ref, which may be a branch, tag or commit sha.
