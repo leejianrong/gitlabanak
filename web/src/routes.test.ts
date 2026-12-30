@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { match } from "./routes";
+import { blobLink, match, treeLink } from "./routes";
 
 test("match maps paths to screens", () => {
   expect(match("/")).toEqual({ name: "home" });
@@ -7,4 +7,12 @@ test("match maps paths to screens", () => {
   expect(match("/projects/7/")).toEqual({ name: "project", id: 7 });
   expect(match("/projects/seven")).toEqual({ name: "notfound" });
   expect(match("/elsewhere")).toEqual({ name: "notfound" });
+});
+
+test("refs with slashes and paths survive a round trip through a link", () => {
+  const link = blobLink(7, "feature/x y", "src/a b.go");
+  const [path, search] = link.split("?");
+  expect(match(path, "?" + search)).toEqual({ name: "blob", id: 7, ref: "feature/x y", path: "src/a b.go" });
+  const dir = treeLink(7, "main").split("?");
+  expect(match(dir[0], "?" + dir[1])).toEqual({ name: "tree", id: 7, ref: "main", path: "" });
 });

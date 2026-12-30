@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/leejianrong/gitlabanak/internal/errs"
@@ -76,4 +77,24 @@ func (s *Server) createBranch(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusCreated, branchJSON(p, b))
 	}
+}
+
+func (s *Server) listBranches(w http.ResponseWriter, r *http.Request) {
+	p := s.project(w, r)
+	if p == nil {
+		return
+	}
+	all, err := p.Store.Branches()
+	if err != nil {
+		errs.Internal(err.Error()).Write(w)
+		return
+	}
+	search := r.URL.Query().Get("search")
+	match := slices.DeleteFunc(all, func(b gitstore.Branch) bool { return !strings.Contains(b.Name, search) })
+	from, to := paginate(w, r, len(match))
+	out := make([]map[string]any, 0, to-from)
+	for _, b := range match[from:to] {
+		out = append(out, branchJSON(p, b))
+	}
+	writeJSON(w, http.StatusOK, out)
 }

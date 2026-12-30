@@ -187,6 +187,7 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	mux.HandleFunc("POST "+files, s.changeFile(gitstore.Create))
 	mux.HandleFunc("PUT "+files, s.changeFile(gitstore.Update))
 	mux.HandleFunc("DELETE "+files, s.changeFile(gitstore.Delete))
+	mux.HandleFunc("GET /api/v4/projects/{id}/repository/branches", s.listBranches)
 	mux.HandleFunc("GET /api/v4/projects/{id}/repository/branches/{name...}", s.getBranch)
 	mux.HandleFunc("POST /api/v4/projects/{id}/repository/branches", s.createBranch)
 	mux.HandleFunc("GET /api/v4/projects/{id}/repository/tags", s.listTags)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 )
 
@@ -101,6 +102,38 @@ func TestFourWorkflowStatesAreReachable(t *testing.T) {
 		}
 		if got := branchExists(c.branch); got != c.wantBr {
 			t.Errorf("%s: branch exists = %v, want %v", c.name, got, c.wantBr)
+		}
+	}
+}
+
+func TestListBranchesByNameWithSearch(t *testing.T) {
+	srv, _ := fileServer(t)
+	if code, _ := do(t, http.MethodPost, srv.URL+filesURL+"m.yaml", auth, `{"branch":"main","content":"a","commit_message":"m"}`); code != 201 {
+		t.Fatal("setup failed")
+	}
+	for _, b := range []string{"zeta", "alpha", "alpine"} {
+		if code, _ := do(t, http.MethodPost, srv.URL+branchesURL, auth, `{"branch":"`+b+`","ref":"main"}`); code != 201 {
+			t.Fatalf("create %s", b)
+		}
+	}
+	names := func(query string) []string {
+		_, all := list(t, srv.URL+branchesURL+query)
+		var out []string
+		for _, b := range all {
+			out = append(out, b["name"].(string))
+		}
+		return out
+	}
+	if got := names(""); !slices.Equal(got, []string{"alpha", "alpine", "main", "zeta"}) {
+		t.Errorf("all: %v", got)
+	}
+	if got := names("?search=alp"); !slices.Equal(got, []string{"alpha", "alpine"}) {
+		t.Errorf("search: %v", got)
+	}
+	_, all := list(t, srv.URL+branchesURL)
+	for _, b := range all {
+		if (b["name"] == "main") != (b["default"] == true) {
+			t.Errorf("default flag on %v", b["name"])
 		}
 	}
 }
