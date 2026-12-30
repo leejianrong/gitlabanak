@@ -56,6 +56,7 @@ var knownOpen = []string{
 	"DELETE /api/v4/runners",
 	"GET /api/v4/jobs/1/artifacts",
 	"GET /health",
+	"GET /ready",
 	"PATCH /api/v4/jobs/1/trace",
 	"POST /api/v4/jobs/1/artifacts",
 	"POST /api/v4/jobs/request",
@@ -79,17 +80,17 @@ func TestRoutesThatAnswerWithoutAValidToken(t *testing.T) {
 
 // What a signed-in user with no role anywhere may do in service mode. Everything else must refuse.
 var openToAnyUser = []string{
-	"GET /health", "GET /api/v4/user", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
+	"GET /health", "GET /ready", "GET /api/v4/user", "GET /api/v4/users", "GET /api/v4/users/1", "GET /api/v4/projects", "GET /api/v4/groups",
 	"GET /api/v4/personal_access_tokens", "POST /api/v4/groups", "POST /api/v4/users/1/personal_access_tokens",
 	"POST /api/v4/ci/lint", "DELETE /api/v4/personal_access_tokens/1",
 }
 
-// In service mode only /health answers a caller with no credentials or a made-up one. The runner
+// In service mode only /health and /ready answer a caller with no credentials or a made-up one. The runner
 // routes take their token from the body, so the probe sends one there too.
 func TestServiceModeHasNoOpenRoutes(t *testing.T) {
 	s, h, _ := serviceBuild(t)
 	for _, p := range s.patterns {
-		if p == "/" || p == "GET /health" {
+		if p == "/" || p == "GET /health" || p == "GET /ready" {
 			continue
 		}
 		probe := wildcard.ReplaceAllString(strings.Replace(p, "projects/{id}", "projects/100", 1), "1")
