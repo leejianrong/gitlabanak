@@ -30,6 +30,8 @@ No server needed:
 ```sh
 gitlabanak lint .gitlab-ci.yml            # prints findings, exits 1 if any, prints OK and exits 0 otherwise
 gitlabanak lint --json .gitlab-ci.yml     # the same findings as the REST response
+gitlabanak backup backup.tgz       # service mode: snapshot GITLAB_DATA_DIR (database and repositories); "-" is stdout
+gitlabanak restore backup.tgz      # unpack into an empty GITLAB_DATA_DIR; "-" is stdin
 docker run --rm -v "$PWD:/w" ghcr.io/leejianrong/gitlabanak:0.5.0 lint /w/.gitlab-ci.yml
 ```
 
