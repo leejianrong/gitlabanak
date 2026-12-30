@@ -329,3 +329,19 @@ func TestIncludeTemplateFromTheTemplatesDir(t *testing.T) {
 		}
 	}
 }
+
+func TestJobShowsItsArtifactFile(t *testing.T) {
+	srv, st := fileServer(t)
+	commitFile(t, st, "main", ".gitlab-ci.yml", "build:\n  script: [x]\n")
+	job := poll(t, srv.URL, "glrt-a")
+	url := fmt.Sprintf("%s/api/v4/projects/100/jobs/%v", srv.URL, job["id"])
+	if _, j := get(t, url, auth); j["artifacts_file"] != nil {
+		t.Errorf("before an upload: %v", j["artifacts_file"])
+	}
+	upload(t, srv.URL, job, "PK-bytes")
+	_, j := get(t, url, auth)
+	f, _ := j["artifacts_file"].(map[string]any)
+	if f["filename"] != "artifacts.zip" || f["size"] != float64(8) {
+		t.Errorf("after an upload: %v", j["artifacts_file"])
+	}
+}

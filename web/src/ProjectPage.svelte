@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { commitsLink, treeLink } from "./routes";
+  import { commitsLink, pipelineLink, pipelinesLink, treeLink } from "./routes";
+  import { statusMark } from "./status";
   import { session } from "./session.svelte";
   import type { Pipeline, Project } from "./types";
 
@@ -28,13 +29,13 @@
       <dt>Clone</dt>
       <dd><code>git clone {project.http_url_to_repo}</code></dd>
     </dl>
-    <h2>Recent pipelines</h2>
+    <h2>Recent pipelines <small><a href={pipelinesLink(project.id)}>all</a></small></h2>
     {#if pipelines.length === 0}
       <p class="muted">No pipelines yet.</p>
     {:else}
       <ul>
         {#each pipelines as pl (pl.id)}
-          <li>#{pl.iid} <code>{pl.ref}</code> {pl.status}</li>
+          <li><a href={pipelineLink(project.id, pl.id)}>#{pl.id}</a> {statusMark(pl.status)} <code>{pl.ref}</code></li>
         {/each}
       </ul>
     {/if}

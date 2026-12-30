@@ -5,17 +5,23 @@ export type Route =
   | { name: "blob"; id: number; ref: string; path: string }
   | { name: "commits"; id: number; ref: string; page: number }
   | { name: "commit"; id: number; sha: string }
+  | { name: "pipelines"; id: number; page: number }
+  | { name: "pipeline"; id: number; pid: number }
+  | { name: "job"; id: number; jid: number }
   | { name: "notfound" };
 
 /** Maps a path and query to a screen. A ref or path rides in the query because refs contain slashes. */
 export function match(path: string, search = ""): Route {
   const p = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (p === "/") return { name: "home" };
-  const m = /^\/projects\/(\d+)(?:\/(tree|blob|commits|commit))?$/.exec(p);
+  const n = /^\/projects\/(\d+)\/(pipelines|jobs)\/(\d+)$/.exec(p);
+  if (n) return n[2] === "jobs" ? { name: "job", id: Number(n[1]), jid: Number(n[3]) } : { name: "pipeline", id: Number(n[1]), pid: Number(n[3]) };
+  const m = /^\/projects\/(\d+)(?:\/(tree|blob|commits|commit|pipelines))?$/.exec(p);
   if (!m) return { name: "notfound" };
   const id = Number(m[1]);
   if (!m[2]) return { name: "project", id };
   const q = new URLSearchParams(search);
+  if (m[2] === "pipelines") return { name: "pipelines", id, page: Math.max(1, Number(q.get("page")) || 1) };
   if (m[2] === "commits") return { name: "commits", id, ref: q.get("ref") ?? "", page: Math.max(1, Number(q.get("page")) || 1) };
   if (m[2] === "commit") return { name: "commit", id, sha: q.get("sha") ?? "" };
   return { name: m[2] as "tree" | "blob", id, ref: q.get("ref") ?? "", path: q.get("path") ?? "" };
@@ -36,3 +42,7 @@ export function commitsLink(id: number, ref: string, page = 1): string {
 export function commitLink(id: number, sha: string): string {
   return `/projects/${id}/commit?${new URLSearchParams({ sha })}`;
 }
+
+export const pipelinesLink = (id: number, page = 1) => `/projects/${id}/pipelines${page > 1 ? `?page=${page}` : ""}`;
+export const pipelineLink = (id: number, pid: number) => `/projects/${id}/pipelines/${pid}`;
+export const jobLink = (id: number, jid: number) => `/projects/${id}/jobs/${jid}`;

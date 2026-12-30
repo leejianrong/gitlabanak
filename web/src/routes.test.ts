@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blobLink, commitLink, commitsLink, match, treeLink } from "./routes";
+import { blobLink, commitLink, commitsLink, jobLink, match, pipelineLink, pipelinesLink, treeLink } from "./routes";
 
 test("match maps paths to screens", () => {
   expect(match("/")).toEqual({ name: "home" });
@@ -23,4 +23,12 @@ test("commit routes round-trip", () => {
   expect(match("/projects/7/commits", "?ref=main&page=0")).toEqual({ name: "commits", id: 7, ref: "main", page: 1 });
   const one = commitLink(7, "abc123").split("?");
   expect(match(one[0], "?" + one[1])).toEqual({ name: "commit", id: 7, sha: "abc123" });
+});
+
+test("pipeline and job routes round-trip", () => {
+  expect(match(pipelinesLink(7, 2).split("?")[0], "?page=2")).toEqual({ name: "pipelines", id: 7, page: 2 });
+  expect(match(pipelinesLink(7))).toEqual({ name: "pipelines", id: 7, page: 1 });
+  expect(match(pipelineLink(7, 12))).toEqual({ name: "pipeline", id: 7, pid: 12 });
+  expect(match(jobLink(7, 30))).toEqual({ name: "job", id: 7, jid: 30 });
+  expect(match("/projects/7/jobs/x")).toEqual({ name: "notfound" });
 });

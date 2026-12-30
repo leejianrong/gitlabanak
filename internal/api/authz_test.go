@@ -115,3 +115,30 @@ func TestGitOverHTTPFollowsRoles(t *testing.T) {
 		t.Errorf("bad token: %d", got)
 	}
 }
+
+func TestProjectTellsTheCallerTheirAccessLevel(t *testing.T) {
+	srv := serviceServer(t)
+	devID, dev := asUser(t, srv.URL, "dev")
+	_, rep := asUser(t, srv.URL, "rep")
+	repID := devID + 1
+	for id, level := range map[int]int{devID: 30, repID: 20} {
+		if code, _ := do(t, "POST", srv.URL+"/api/v4/projects/100/members", auth, fmt.Sprintf(`{"user_id":%d,"access_level":%d}`, id, level)); code != 201 {
+			t.Fatalf("add member: %d", code)
+		}
+	}
+	level := func(hdr map[string]string) any {
+		_, p := get(t, srv.URL+"/api/v4/projects/100", hdr)
+		perms, _ := p["permissions"].(map[string]any)
+		access, _ := perms["project_access"].(map[string]any)
+		return access["access_level"]
+	}
+	if got := level(dev); got != float64(30) {
+		t.Errorf("developer: %v", got)
+	}
+	if got := level(rep); got != float64(20) {
+		t.Errorf("reporter: %v", got)
+	}
+	if got := level(auth); got != float64(50) {
+		t.Errorf("admin: %v", got)
+	}
+}

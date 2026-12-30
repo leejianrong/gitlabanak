@@ -303,7 +303,13 @@ func projectJSON(r *http.Request, p *Project) map[string]any {
 
 func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	if p := s.project(w, r); p != nil {
-		writeJSON(w, http.StatusOK, projectJSON(r, p))
+		out := projectJSON(r, p)
+		level := accounts.Owner // the double has one administrator
+		if who, ok := caller(r); ok {
+			level, _ = s.cfg.Users.Role(r.Context(), who.user, p.ID, p.Path)
+		}
+		out["permissions"] = map[string]any{"project_access": map[string]any{"access_level": level}}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 
