@@ -92,7 +92,7 @@ In the container (non-root, so a new volume at `/data` is writable), keep data a
 
 ## Develop
 
-`make` lists the targets. `make ci` runs what CI runs: format, vet, lint, tidy check, tests with the race detector, and cross-compiles. Requires Go 1.26.12 or newer. See [`CLAUDE.md`](CLAUDE.md) for conventions and [`docs/adr/`](docs/adr/) for the decisions behind the design.
+`make` lists the targets. `make web` builds the UI (needs Node) and `make build-ui` embeds it in the binary; the plain `go build` has no UI (ADR-0008). `make ci` runs what CI runs: format, vet, lint, tidy check, tests with the race detector, and cross-compiles. Requires Go 1.26.12 or newer. See [`CLAUDE.md`](CLAUDE.md) for conventions and [`docs/adr/`](docs/adr/) for the decisions behind the design.
 
 The 10 error responses and the pipeline job order were checked against a real GitLab (version 19.7.0-pre, since no 19.2.9-ee server was available), and the conformance suite in `conformance/` (`make conformance`) runs `python-gitlab` against the server (ADR-0003). Lint and pipeline messages are still unverified, and one difference is listed in [`KNOWN_DIFFERENCES.md`](conformance/KNOWN_DIFFERENCES.md).
 

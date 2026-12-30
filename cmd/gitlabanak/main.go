@@ -22,6 +22,7 @@ import (
 	"github.com/leejianrong/gitlabanak/internal/db"
 	"github.com/leejianrong/gitlabanak/internal/gitstore"
 	"github.com/leejianrong/gitlabanak/internal/state"
+	"github.com/leejianrong/gitlabanak/web"
 )
 
 func main() {
@@ -99,6 +100,7 @@ func run() error {
 		cfg.Ready = database.PingContext
 		sq := state.NewSQL(database, filepath.Join(dir, "artifacts"))
 		cfg.State = sq
+		cfg.UI = web.Handler()
 		if err := persist(&cfg, filepath.Join(dir, "projects"), sq.SaveProject, sq.ProjectPath); err != nil {
 			return err
 		}

@@ -52,6 +52,7 @@ type Config struct {
 	WipeAll                         func() error
 	SavePath                        func(id int, path string) error // keeps a project's clone path across restarts
 	TemplatesDir                    string                          // where include:template files are read from; empty means they are skipped with a warning
+	UI                              http.Handler                    // when set (service mode), serves the web UI for paths no API or git route claims
 	Ready                           func(context.Context) error     // nil means always ready; service mode pings the database
 	State                           state.Store                     // when set, pipelines, merge requests, traces and artifacts are kept here
 	ExternalURL                     string                          // scheme and host clients reach us on (behind a TLS proxy); empty means http plus the Host header
@@ -222,7 +223,9 @@ func build(cfg Config) (*Server, http.Handler, error) {
 	mux.HandleFunc("GET /_admin/state", s.state)
 	// Anything else is an endpoint we have not built. Say so, and the request log shows who called it.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if !s.gitHTTP(w, r) {
+		if s.isUI(r) {
+			s.cfg.UI.ServeHTTP(w, r)
+		} else if !s.gitHTTP(w, r) {
 			errs.NotImplemented.Write(w)
 		}
 	})
@@ -321,7 +324,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isProbe(r.URL.Path) && !isRunnerRoute(r.URL.Path) {
+		if !isProbe(r.URL.Path) && !isRunnerRoute(r.URL.Path) && !s.isUI(r) {
 			var ok bool
 			if r, ok = s.authenticate(r); !ok {
 				w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`) // git only sends credentials after a challenge

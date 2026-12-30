@@ -4,3 +4,5 @@ docs
 tools
 conformance
 .github
+web/node_modules
+web/dist

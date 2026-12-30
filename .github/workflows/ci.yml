@@ -26,6 +26,18 @@ jobs:
         with:
           version: v2.12.2
 
+  # the UI toolchain (ADR-0008): lockfile install without scripts, check, test, build, audit, size budget
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -101,7 +113,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [static, test, xbuild, vulncheck, secrets, hadolint, image, image-arm64, runner]
+    needs: [static, web, test, xbuild, vulncheck, secrets, hadolint, image, image-arm64, runner]
     runs-on: ubuntu-latest
     permissions:
       contents: read
