@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -55,16 +56,12 @@ func (s *Server) mayPush(w http.ResponseWriter, r *http.Request, p *Project, bra
 }
 
 // pushRules is what git push may do to each branch for the caller, taken once per request.
-func (s *Server) pushRules(r *http.Request, p *Project) (gitstore.PushRules, error) {
-	who, ok := caller(r)
-	if !ok || s.cfg.Users == nil {
-		return nil, nil
-	}
-	level, err := s.cfg.Users.Role(r.Context(), who.user, p.ID, p.Path)
+func (s *Server) pushRules(ctx context.Context, u accounts.User, p *Project) (gitstore.PushRules, error) {
+	level, err := s.cfg.Users.Role(ctx, u, p.ID, p.Path)
 	if err != nil {
 		return nil, err
 	}
-	rules, err := s.cfg.Users.Protections(r.Context(), p.ID)
+	rules, err := s.cfg.Users.Protections(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}

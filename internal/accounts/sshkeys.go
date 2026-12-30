@@ -118,3 +118,20 @@ func scanKey(row interface{ Scan(...any) error }) (SSHKey, error) {
 	k.CreatedAt, _ = time.Parse(time.RFC3339, created)
 	return k, err
 }
+
+// UserByKey finds the user a public key signs in as. Blocked users and unknown keys are ErrMissing.
+func (s *Store) UserByKey(ctx context.Context, key ssh.PublicKey) (User, error) {
+	var id int
+	err := s.db.QueryRowContext(ctx, "SELECT user_id FROM ssh_keys WHERE fingerprint = ?", ssh.FingerprintSHA256(key)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrMissing
+	}
+	if err != nil {
+		return User{}, err
+	}
+	u, err := s.Get(ctx, id)
+	if err == nil && u.Blocked {
+		return User{}, ErrMissing
+	}
+	return u, err
+}

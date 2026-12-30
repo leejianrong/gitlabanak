@@ -30,36 +30,36 @@ func (s *Store) sessionEndpoint() (transport.Transport, *transport.Endpoint, err
 	return server.NewServer(server.MapLoader{ep.String(): s.repo.Storer}), ep, nil
 }
 
-// Advertise writes the body of GET info/refs?service=<service> for smart HTTP.
-func (s *Store) Advertise(service string, w io.Writer) error {
+// advRefs reads the reference advertisement for a service.
+func (s *Store) advRefs(service string) (*packp.AdvRefs, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ep, err := s.sessionEndpoint()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var ar *packp.AdvRefs
 	switch service {
 	case UploadPack:
 		sess, err := t.NewUploadPackSession(ep, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		ar, err = sess.AdvertisedReferences()
-		if err != nil {
-			return err
-		}
+		return sess.AdvertisedReferences()
 	case ReceivePack:
 		sess, err := t.NewReceivePackSession(ep, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		ar, err = sess.AdvertisedReferences()
-		if err != nil {
-			return err
-		}
-	default:
-		return fmt.Errorf("unknown service %q", service)
+		return sess.AdvertisedReferences()
+	}
+	return nil, fmt.Errorf("unknown service %q", service)
+}
+
+// Advertise writes the body of GET info/refs?service=<service> for smart HTTP.
+func (s *Store) Advertise(service string, w io.Writer) error {
+	ar, err := s.advRefs(service)
+	if err != nil {
+		return err
 	}
 	if service == UploadPack {
 		_ = ar.Capabilities.Set(capability.Shallow)

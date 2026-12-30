@@ -13,7 +13,11 @@ services:
       GITLAB_DATA_DIR: /data
     volumes:
       - data:/data
-    # no ports: only the proxy can reach it
+    # no ports for HTTP: only the proxy can reach it. For git over SSH (see docs/deploy.md), uncomment
+    # the next three lines; the proxy cannot carry SSH, so this port is published directly.
+    # ports:
+    #   - "2222:2222"
+    # (and add  GITLAB_SSH_ADDR: ":2222"  to environment above)
 
   caddy:
     image: caddy:2

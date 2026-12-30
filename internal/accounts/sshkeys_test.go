@@ -72,3 +72,25 @@ func TestSSHKeys(t *testing.T) {
 		t.Errorf("after deletion the key is free: %v", err)
 	}
 }
+
+func TestUserByKeyStopsAtBlockedUsers(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	ana, _ := s.Create(ctx, NewUser{Username: "ana"})
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	sshPub, _ := ssh.NewPublicKey(pub)
+	if _, err := s.UserByKey(ctx, sshPub); !errors.Is(err, ErrMissing) {
+		t.Fatalf("unknown key: %v", err)
+	}
+	if _, err := s.AddSSHKey(ctx, ana.ID, "k", authorized(t, pub, "")); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.UserByKey(ctx, sshPub); err != nil || u.Username != "ana" {
+		t.Fatalf("known key: %v %v", u, err)
+	}
+	if err := s.SetBlocked(ctx, ana.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UserByKey(ctx, sshPub); !errors.Is(err, ErrMissing) {
+		t.Errorf("blocked user's key: %v", err)
+	}
+}
