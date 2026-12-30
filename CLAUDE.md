@@ -13,7 +13,7 @@ Run `make` for the list. The ones you need: `make check` (fmt, vet, lint, tidy),
 ## Conventions
 
 - One branch per slice off fresh `main`, PR-only. Run `make ci` before pushing.
-- Dependencies: go-git and yaml.v3 only (ADR-0001). A third needs a new ADR. Only `internal/gitstore` may import go-git (ADR-0002).
+- Dependencies: go-git and yaml.v3 (ADR-0001), plus what ADR-0007 (SQLite, x/crypto) and ADR-0009 (OIDC libraries, from GIT-104) allow. Anything else needs a new ADR. Only `internal/gitstore` may import go-git (ADR-0002).
 - Never read or paste GitLab source code (CE or EE) into this repo (ADR-0004). Behaviour comes from public docs, `python-gitlab`, and observed responses.
 - Lean code: read before adding, delete what the change supersedes, comment only a non-obvious why, and put the net line change (`git diff --shortstat origin/main...HEAD`) in the PR description.
 - Inject the clock and randomness. Commit time is derived from the parent (ADR-0002), never `time.Now()`.
